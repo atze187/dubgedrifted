@@ -267,12 +267,17 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 ```
 
 **Performance-Ansicht (entschieden: Anzeige und Regler):** Sie zeigt das Signal und bietet eine kleine Auswahl an Reglern für den Live-Einsatz.
-- **Anzeige** (Annahme): Spektrum, Stereobild (Vektorskop) und ein langsam scrollendes Spektrogramm über etwa 30 bis 60 Sekunden, dazu ein Streifen mit den aktiven Modulationsquellen (LFOs, Drift, Random, Envelope als kleine Kurven).
+- **Anzeige:** Spektrum, Stereobild (Vektorskop) und ein langsam scrollendes Spektrogramm über 60 Sekunden, dazu ein Streifen mit den aktiven Modulationsquellen (LFOs, Drift, Random, Envelope als kleine Kurven). Der Modulationsstreifen ist weiterhin eine Annahme.
+- **Darstellung (entschieden): alle drei Graphen als Zellenraster mit identischer Zellengröße.** Raster 5 px, Zelle 4 px, Abstand 1 px (eine gemeinsame Konstante, im Fenster mit der Skalierung mitwachsend). Leere Zellen werden als dunkle Felder gezeichnet (LED-Matrix-Look).
+  - **Spektrum:** 90 Bänder (logarithmisch verteilt) × 24 Segmente, Farbverlauf Blau, Amber, Rot, einzelne Peak-Hold-Zelle in Amber, darunter 3 Zeilen für die Frequenzbeschriftung (100, 1k, 10k).
+  - **Spektrogramm:** 90 Spalten × 30 Zeilen über 60 s (eine Spalte etwa 0,67 s), Farbe in sechs Stufen, aktuelle Spalte in Amber, pro Update wird eine Spalte ergänzt und das Bild verschoben.
+  - **Stereobild:** 36 × 36 Zellen, die heller werden, wenn Samples hineinfallen, und danach verblassen (Phosphor-Nachleuchten), Achsen als schwache Zellen.
+  - Die Anzeige rechnet **nichts**, wenn das Fenster nicht sichtbar ist oder die Edit-Ansicht offen ist.
 - **Regler** (Annahme, feste Auswahl): Output-Volume, Delay-Feedback, Reverb-Mix, Shimmer-Mix, Filter-Cutoff, Reverb-Freeze (Schalter), Oszillator-Modus (AUTO / MIDI / BOTH) pro Oszillator und Bypass der vier Effektblöcke.
 - Die Regler sind nicht frei wählbar. Eine Zuordnungsoberfläche kann später ergänzt werden.
 - Die Daten für die Anzeige kommen vom Audiothread über lock-freie Puffer, die Berechnung (FFT) läuft im UI-Thread.
 
-**Offen:** genaues Layout der Performance-Ansicht.
+**Offen:** genaues Layout der übrigen Performance-Ansicht (Modulationsstreifen, Regler).
 
 ### 7.2 Presets und NKS
 
