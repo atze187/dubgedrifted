@@ -39,8 +39,13 @@ function Do-Build {
 function Do-Test { Invoke-Checked 'test' { & $ctest --preset $preset } }
 
 function Do-Validate {
+    $pluginval = Join-Path $root 'tools\bin\pluginval.exe'
+    if (-not (Test-Path $pluginval)) {
+        throw "validate needs pluginval at '$pluginval' (git-ignored). Download pluginval.exe from https://github.com/Tracktion/pluginval/releases and place it there."
+    }
     $bundle = Join-Path $buildDir "plugin\Dubgedrifted_artefacts\$Config\VST3\Dubgedrifted.vst3"
-    if (-not (Test-Path $bundle)) { Do-Build }
+    Do-Build  # incremental; keeps the validated bundle current
+    if (-not (Test-Path $bundle)) { throw "Plugin bundle not found after build: $bundle" }
     $vDir = Join-Path $buildDir 'vst3validator'
     Push-Location (Join-Path $root 'tools\vst3validator')
     try {
@@ -48,15 +53,9 @@ function Do-Validate {
         Invoke-Checked 'validator build' { & $cmake --build --preset validator-windows --parallel }
     } finally { Pop-Location }
     $validator = Get-ChildItem -Path $vDir -Recurse -Filter 'validator.exe' | Select-Object -First 1
-    if (-not $validator) { throw 'validator.exe not found' }
+    if (-not $validator) { throw "validator.exe not found under $vDir after building tools/vst3validator." }
     Invoke-Checked 'VST3 validator' { & $validator.FullName $bundle }
-
-    $pluginval = Join-Path $root 'tools\bin\pluginval.exe'
-    if (Test-Path $pluginval) {
-        Invoke-Checked 'pluginval' { & $pluginval --strictness-level 5 --validate-in-process --validate $bundle }
-    } else {
-        Write-Host "pluginval not found ($pluginval) - skipped."
-    }
+    Invoke-Checked 'pluginval' { & $pluginval --strictness-level 5 --validate-in-process --validate $bundle }
 }
 
 switch ($Command) {
