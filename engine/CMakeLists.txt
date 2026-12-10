@@ -2,7 +2,8 @@ add_library(dd_engine STATIC
     Version.h Version.cpp
     DspMath.h DspMath.cpp Rng.h Oscillator.h Oscillator.cpp Mixer.h
     VoiceAllocator.h VoiceAllocator.cpp
-    Envelope.h Envelope.cpp)
+    Envelope.h Envelope.cpp
+    Sync.h Sync.cpp Lfo.h Lfo.cpp)
 target_include_directories(dd_engine PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(dd_engine PUBLIC cxx_std_20)
 if(MSVC)
