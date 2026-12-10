@@ -72,7 +72,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 - Umschalten mit kurzem Crossfade (etwa 50 bis 100 ms), Delay- und Hallfahnen laufen weiter.
 - Reverb und Shimmer bleiben ein gemeinsamer Block (parallel).
 - Bedienung per Drag-and-Drop der vier Blöcke.
-- **Offen:** Parameter des Mixers (Level, Pan, Mute pro Oszillator?).
+- **Mixer (entschieden):** pro Oszillator Level, Pan und Mute (kein Solo). Level und Pan sind Matrix-Ziele (Pan ist eine Ergänzung gegenüber dem Konzept). Kein Mixer-Master, der Gesamtpegel läuft über Output-Volume.
 
 ### 3.1 Oszillatoren
 
@@ -96,7 +96,8 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 
 - **Saturation:** `dubgefahren/engine/Saturator.*` übernehmen (ADAA, Bias, DC-Blocker). Dort ist nur ein Zustand vorhanden, also zwei Instanzen für Stereo.
 - **Resonator:** Comb-Filter mit Frequenz und Feedback. Die Frequenz folgt **nicht** der MIDI-Note (Tracking über die Matrix möglich). (Annahme)
-- Dank ADAA ist **kein Oversampling** nötig. Der Resonator ist linear und braucht es ebenfalls nicht.
+- **Bitcrusher (entschieden: Teil von Texture):** Bit-Tiefe, Sample-Rate-Reduktion (Sample-and-Hold) und Mix. Basis ist `dubcycling/engine/fx/Bitcrush.*` (Quantisierung mit Mid-Tread, damit Stille exakt 0 bleibt, Mix mit 10 ms Glättung, Haltezeit 1 bis 64 Samples). Anpassungen: die Haltezeit wird als **Bruchteil** über einen Phasenakkumulator geführt statt in ganzen Samples, damit Modulation der Rate nicht stufig klingt, und Bit-Tiefe wird weich interpoliert. Der Bitcrusher arbeitet bewusst **ohne** Oversampling (das Aliasing ist gewollt).
+- Dank ADAA ist beim Saturator **kein Oversampling** nötig. Der Resonator ist linear und braucht es ebenfalls nicht.
 
 ### 3.4 Dub Delay
 
@@ -130,7 +131,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 | Drift | Annahme | **4 Instanzen**, langsamer Random Walk. Parameter: Rate, Range, Glättung. Wert bleibt in −1 bis +1 und klebt nicht an den Rändern. Eigener Zufallsstrom pro Instanz aus dem Preset-Seed. |
 | Random | Annahme | **2 Instanzen**, wahlweise Sample & Hold (gestuft) oder geglättet (Slew). Takt über Hz oder Tempo Sync, optional per MIDI-Note getriggert. |
 | Envelope | Entschieden | **1 globale AHDSR**, legato (startet bei der ersten Note, triggert bei weiteren nicht neu), **kein Loop**. **Steuert fest den Pegel der Oszillatoren im Modus MIDI** und ist zusätzlich Matrix-Quelle. Läuft nur durch MIDI-Noten. Neu zu schreiben, die Envelope in `dubgefahren` kennt nur A und R. |
-| MIDI | Teilweise offen | Note, Velocity, Release Velocity, Aftertouch, Mod Wheel, Pitch Bend, frei zuweisbare CCs. **Offen:** Anzahl der CC-Slots und MIDI-Learn. |
+| MIDI | Teilweise offen | Note, Velocity, Release Velocity, Aftertouch, Mod Wheel, Pitch Bend, frei zuweisbare CCs. **CC-Slots (entschieden):** 8 frei zuweisbare CC-Slots als Matrix-Quellen (CC 1 bis 127 wählbar, Mod Wheel hat eine eigene Quelle) mit **MIDI-Learn** (Klick auf "Learn", der nächste eingehende CC wird übernommen). CC-Werte werden mit etwa 10 ms geglättet. |
 
 ### 4.2 LFO
 
@@ -174,16 +175,19 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 |---|---|
 | Oszillatoren | Pitch, Fine Tune, Level, Stereo Width, Wave Shape |
 | Filter | Cutoff, Resonance, Drive, Mix |
-| Texture | Saturation Amount, Resonator Frequency, Resonator Feedback, Mix |
+| Texture | Saturation Amount, Resonator Frequency, Resonator Feedback, Bit Depth, Crush Rate, Crush Mix, Mix |
 | Dub Delay | Time, Feedback, Wet/Dry, Filter, Mod Depth |
 | Reverb | Size, Decay, Damping, Mix |
 | Shimmer | Amount, Mix, Feedback, Pitch Shift, Diffusion, Tone |
 | Output | Pan, Width, Volume |
 | Modulatoren (neu) | LFO Rate, Depth, Phase; Drift-Parameter |
 
-**Offen:**
-- Verhalten von "Wave Shape" bei Noise.
-- Glättung der Delay-Zeit-Modulation (das Gleiten im TapeDelay deckt das teilweise ab).
+**Wave Shape (entschieden):**
+- Bei Sine, Triangle, Saw und Square überblendet der Wert stufenlos durch die Reihe Sine → Triangle → Saw → Square.
+- Bei Noise steuert er die **Farbe** (Tiefpass über das Rauschen, von dunkel bis hell).
+- Zusätzlich gibt es eine **feste Auswahl** der fünf Wellenformen (Sine, Triangle, Saw, Square, Noise), damit sie direkt anwählbar bleiben. Wave Shape verschiebt die Basis, die die Auswahl bestimmt.
+
+**Offen:** Glättung der Delay-Zeit-Modulation (das Gleiten im TapeDelay deckt das teilweise ab).
 
 ---
 
@@ -242,7 +246,33 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - Fenster skalierbar, Startgröße etwa 1200 × 760 (dubcycling: 900 × 660, Grenzen bis 1800 × 1400).
 - Kein Undo/Redo in Version 1. Tooltips mit Parametername und Wert.
 
-**Offen:** Details der Oszillator-Anzeige (z. B. Notenname zur Tonhöhe), Layout der Hauptansicht.
+**Oszillator-Anzeige (entschieden):** Tonhöhe in Halbtönen und Cent mit Notenname (C3 usw., bezogen auf den globalen Root). Bei MIDI und BOTH zusätzlich die aktuell gespielte Note.
+
+**Ansichten (entschieden):** Das Plugin hat eine **Edit-Ansicht** und eine **Performance-Ansicht**. Die Performance-Ansicht visualisiert das Signal in geeigneter Form.
+
+**Edit-Ansicht, erster Entwurf** (etwa 1200 × 760):
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Logo   [PresetBar: Bank | Preset | Save ...]   CPU          │
+├───────────────────────────────┬─────────────────────────────┤
+│ OSC 1  OSC 2  OSC 3  OSC 4    │ EFFEKTKETTE (4 Blöcke,      │
+│ (Wave, Modus, Pitch, Level,   │ Reihenfolge per Drag, mit   │
+│  Pan, Width, ...)             │ Bypass; ausgewählter Block  │
+│                               │ zeigt seine Regler)         │
+├───────────────────────────────┴─────────────────────────────┤
+│ MODULATION  [LFO 1-4 | Drift | Random | Envelope]           │
+│ MATRIX      [A | B | C | D | Alle]  8 Zeilen sichtbar       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Performance-Ansicht (entschieden: Anzeige und Regler):** Sie zeigt das Signal und bietet eine kleine Auswahl an Reglern für den Live-Einsatz.
+- **Anzeige** (Annahme): Spektrum, Stereobild (Vektorskop) und ein langsam scrollendes Spektrogramm über etwa 30 bis 60 Sekunden, dazu ein Streifen mit den aktiven Modulationsquellen (LFOs, Drift, Random, Envelope als kleine Kurven).
+- **Regler** (Annahme, feste Auswahl): Output-Volume, Delay-Feedback, Reverb-Mix, Shimmer-Mix, Filter-Cutoff, Reverb-Freeze (Schalter), Oszillator-Modus (AUTO / MIDI / BOTH) pro Oszillator und Bypass der vier Effektblöcke.
+- Die Regler sind nicht frei wählbar. Eine Zuordnungsoberfläche kann später ergänzt werden.
+- Die Daten für die Anzeige kommen vom Audiothread über lock-freie Puffer, die Berechnung (FFT) läuft im UI-Thread.
+
+**Offen:** genaues Layout der Performance-Ansicht.
 
 ### 7.2 Presets und NKS
 
