@@ -1,5 +1,6 @@
 #include "engine/Oscillator.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "engine/DspMath.h"
 
@@ -27,16 +28,33 @@ double bsplineCdf(double u)
     return sum / factorial;
 }
 
+// Table of the kernel CDF on [-kHalf, 0], built once at load time (no per-sample pow).
+constexpr int kTableSize = 4096;
+struct CdfTable
+{
+    std::array<float, kTableSize + 2> v{};
+    CdfTable()
+    {
+        for (int i = 0; i <= kTableSize; ++i)
+            v[static_cast<std::size_t>(i)] = static_cast<float>(bsplineCdf(-kHalf + kHalf * i / kTableSize));
+        v[kTableSize + 1] = v[kTableSize];
+    }
+};
+const CdfTable kCdf;
+
 // Residual of a unit step band-limited with the kernel above; u = distance to the
 // discontinuity in samples (negative before it).
-float blepResidual(float uf)
+float blepResidual(float u)
 {
-    const double u = uf;
-    if (u <= -kHalf || u >= kHalf)
+    constexpr float half = static_cast<float>(kHalf);
+    if (u <= -half || u >= half)
         return 0.0f;
-    if (u < 0.0)
-        return static_cast<float>(bsplineCdf(u));
-    return static_cast<float>(-bsplineCdf(-u));
+    const float a = u < 0.0f ? u : -u;
+    const float pos = (a + half) * (static_cast<float>(kTableSize) / half);
+    const int i = static_cast<int>(pos);
+    const float fr = pos - static_cast<float>(i);
+    const float c = kCdf.v[static_cast<std::size_t>(i)] + fr * (kCdf.v[static_cast<std::size_t>(i) + 1] - kCdf.v[static_cast<std::size_t>(i)]);
+    return u < 0.0f ? c : -c;
 }
 
 // Correction for a step of size 2 at phase 0 (high-order PolyBLEP). The plain 2-point
@@ -54,16 +72,13 @@ float polyBlep(float t, float dt)
 
 float sineW(float p) { return std::sin(kTwoPi * p); }
 float triW(float p) { return p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p; }
-float sawW(float p, float dt) { return 2.0f * p - 1.0f - polyBlep(p, dt); }
-float squareW(float p, float dt)
+float squareNaive(float p) { return p < 0.5f ? 1.0f : -1.0f; }
+float polyBlepHalf(float p, float dt)
 {
-    float out = p < 0.5f ? 1.0f : -1.0f;
-    out += polyBlep(p, dt);
     float t2 = p + 0.5f;
     if (t2 >= 1.0f)
         t2 -= 1.0f;
-    out -= polyBlep(t2, dt);
-    return out;
+    return polyBlep(t2, dt);
 }
 
 float shapedWave(float shape, float p, float dt)
@@ -71,12 +86,20 @@ float shapedWave(float shape, float p, float dt)
     const float s = std::clamp(shape, 0.0f, 1.0f) * 3.0f;
     const int seg = std::min(static_cast<int>(s), 2);
     const float f = s - static_cast<float>(seg);
-    switch (seg)
+    if (seg == 0)
     {
-        case 0: return sineW(p) + f * (triW(p) - sineW(p));
-        case 1: return triW(p) + f * (sawW(p, dt) - triW(p));
-        default: return sawW(p, dt) + f * (squareW(p, dt) - sawW(p, dt));
+        const float sn = sineW(p);
+        return sn + f * (triW(p) - sn);
     }
+    const float b0 = polyBlep(p, dt); // shared by saw and square
+    const float saw = 2.0f * p - 1.0f - b0;
+    if (seg == 1)
+    {
+        const float tr = triW(p);
+        return tr + f * (saw - tr);
+    }
+    const float square = squareNaive(p) + b0 - polyBlepHalf(p, dt);
+    return saw + f * (square - saw);
 }
 } // namespace
 
