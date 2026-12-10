@@ -184,6 +184,72 @@ TEST_CASE("host lock without sync follows host seconds")
     REQUIRE(phaseError(lfo.phase(), frac(sec * 0.5)) < 1e-4);
 }
 
+TEST_CASE("host lock without sync keeps its rate when rateHz changes")
+{
+    // Rate als Modulationsziel: alle 16 Samples neu gesetzt, Rampe 0,5 -> 1,0 Hz ueber 10 s bei 300 s Songposition.
+    dd::Lfo lfo;
+    lfo.prepare(kSr, 14);
+    auto p = plain(dd::LfoShape::Sine, 0.5f);
+    p.hostLock = true;
+    lfo.setParams(p);
+
+    double sec = 300.0;
+    lfo.process({true, 120.0, 0.0, sec});
+    for (int n = 0; n < 48000; ++n) // 1 s einrasten bei 0,5 Hz
+    {
+        sec += 1.0 / kSr;
+        lfo.process({true, 120.0, 0.0, sec});
+    }
+
+    constexpr int rampSamples = 480000;
+    double prevPhase = lfo.phase();
+    double maxRelErr = 0.0, maxFreq = 0.0;
+    for (int n = 0; n < rampSamples; ++n)
+    {
+        if (n % 16 == 0)
+        {
+            p.rateHz = 0.5f + 0.5f * static_cast<float>(n) / rampSamples;
+            lfo.setParams(p);
+        }
+        sec += 1.0 / kSr;
+        lfo.process({true, 120.0, 0.0, sec});
+        const double freq = frac(lfo.phase() - prevPhase) * kSr; // momentane Frequenz aus dem Phaseninkrement
+        prevPhase = lfo.phase();
+        maxFreq = std::max(maxFreq, freq);
+        maxRelErr = std::max(maxRelErr, std::abs(freq - p.rateHz) / p.rateHz);
+    }
+    REQUIRE(maxRelErr < 0.01);
+    REQUIRE(maxFreq < 2.0);
+}
+
+TEST_CASE("host lock without sync glides after transport stop and restart")
+{
+    dd::Lfo lfo;
+    lfo.prepare(kSr, 15);
+    auto p = plain(dd::LfoShape::Sine, 3.0f);
+    p.hostLock = true;
+    lfo.setParams(p);
+
+    double sec = 42.0;
+    float prev = lfo.process({true, 120.0, 0.0, sec});
+    float maxStep = 0.0f;
+    for (int n = 0; n < 4 * 48000; ++n)
+    {
+        const bool running = n < 48000 || n >= 96000; // 1 s Stopp in der Mitte
+        if (running)
+            sec += 1.0 / kSr;
+        if (n == 144000)
+            sec -= 20.0; // Ruecksprung (Loop)
+        const float v = lfo.process({true, 120.0, 0.0, sec});
+        REQUIRE(std::isfinite(v));
+        maxStep = std::max(maxStep, std::abs(v - prev));
+        prev = v;
+    }
+    REQUIRE(maxStep <= 0.05f);
+    // 1 s Stopp verschiebt das Ziel nicht; nach dem Ruecksprung folgt die Phase der integrierten Zeit.
+    REQUIRE(phaseError(lfo.phase(), frac(sec * 3.0)) < 1e-4);
+}
+
 TEST_CASE("invalid host time falls back to free running")
 {
     for (bool sync : {false, true})

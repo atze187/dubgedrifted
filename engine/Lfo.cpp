@@ -77,6 +77,9 @@ void Lfo::prepare(double sampleRate, std::uint32_t seed)
     bpm_ = kDefaultBpm;
     fresh_ = true;
     lockedLast_ = false;
+    freeLockLast_ = false;
+    freeTarget_ = 0.0;
+    lastSeconds_ = 0.0;
     lastRateHz_ = 0.0f;
     lastDepth_ = 0.0f;
     prevValue_ = valueRng_.nextBipolar();
@@ -174,7 +177,24 @@ float Lfo::process(const HostTime& host)
     double inc = 0.0;
     if (locked)
     {
-        const double target = p_.tempoSync ? frac(host.ppqPosition / quarters) : frac(host.seconds * freeRate);
+        double target = 0.0;
+        if (p_.tempoSync)
+        {
+            target = frac(host.ppqPosition / quarters);
+        }
+        else
+        {
+            // Freie Rate: Ziel = Integral der Rate ueber die Transportzeit, nicht seconds * rate
+            // (sonst wuerde jede Ratenaenderung, z.B. per Matrix, das Ziel um seconds * delta verschieben).
+            // Verankert absolut beim Einrasten; ein Transportsprung verschiebt das Ziel um dt * rate,
+            // ein Stopp (dt = 0) haelt es an. Der Sprung selbst wird unten weich nachgeglitten.
+            if (fresh_ || !freeLockLast_)
+                freeTarget_ = frac(host.seconds * freeRate);
+            else
+                freeTarget_ = frac(freeTarget_ + (host.seconds - lastSeconds_) * freeRate);
+            lastSeconds_ = host.seconds;
+            target = freeTarget_;
+        }
         // phase_ ist die Vorhersage aus dem letzten Sample. Weicht das Ziel ab (Transportsprung,
         // Wechsel aus dem Freilauf), wird der Abstand nicht uebernommen, sondern klingt ab.
         lockOffset_ = fresh_ ? 0.0 : wrapHalf(phase_ - target) * glideDecay_;
@@ -191,6 +211,7 @@ float Lfo::process(const HostTime& host)
         lastRateHz_ = static_cast<float>(rate);
     }
     lockedLast_ = locked;
+    freeLockLast_ = locked && !p_.tempoSync;
 
     lastPhase_ = phase_;
     const double outPhase = frac(phase_ + static_cast<double>(p_.phase));

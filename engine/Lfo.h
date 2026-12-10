@@ -75,6 +75,9 @@ private:
     double bpm_ = 120.0;     // zuletzt gueltiges Tempo
     bool fresh_ = true;      // erstes Sample nach prepare/Retrigger: Host Lock rastet sofort ein
     bool lockedLast_ = false;
+    bool freeLockLast_ = false; // letztes Sample: Host Lock mit freier Rate
+    double freeTarget_ = 0.0;   // integrierte Transportphase bei freier Rate
+    double lastSeconds_ = 0.0;
     float lastRateHz_ = 0.0f;
     float lastDepth_ = 0.0f;
 
