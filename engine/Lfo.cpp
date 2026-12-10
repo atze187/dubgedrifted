@@ -1,4 +1,5 @@
 #include "engine/Lfo.h"
+#include "engine/RandomWalk.h"
 #include <algorithm>
 #include <cmath>
 
@@ -25,27 +26,6 @@ double frac(double x) { return x - std::floor(x); }
 
 // auf -0,5..+0,5 (kuerzester Weg auf dem Phasenkreis)
 double wrapHalf(double x) { return x - std::floor(x + 0.5); }
-
-// Drei gleiche Einpol-Tiefpaesse hintereinander (aus dubgefahren TapeDelay): das Zufallssignal
-// faellt oberhalb der Grenzfrequenz mit 18 dB/Okt. ab, der Verlauf ist glatt und sprungfrei.
-// In double, weil bei 0,001 Hz LFO-Rate der Koeffizient bei etwa 1e-8 liegt.
-double cascade3(std::array<double, 3>& st, double coeff, double x)
-{
-    st[0] += coeff * (x - st[0]);
-    st[1] += coeff * (st[0] - st[1]);
-    st[2] += coeff * (st[1] - st[2]);
-    return st[2];
-}
-
-// Verstaerkung, die gleichverteiltes Rauschen (Std 0,577) nach cascade3 auf Std 0,5 bringt.
-// Varianz der Kaskade: a^6 * (1 + 4q + q^2) / (1 - q)^5 mit q = (1 - a)^2.
-double randomWalkGain(double a)
-{
-    const double q = (1.0 - a) * (1.0 - a);
-    const double oneMinusQ = a * (2.0 - a);
-    const double variance = std::pow(a, 6.0) * (1.0 + 4.0 * q + q * q) / std::pow(oneMinusQ, 5.0);
-    return 0.5 / (0.5774 * std::sqrt(variance));
-}
 
 // Phasengleich zum Sinus: 0 -> +1 -> -1 -> 0.
 double triangle(double q) { return q < 0.25 ? 4.0 * q : (q < 0.75 ? 2.0 - 4.0 * q : 4.0 * q - 4.0); }
