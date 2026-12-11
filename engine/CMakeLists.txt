@@ -13,7 +13,8 @@ add_library(dd_engine STATIC
     fx/TapeDelay.h fx/TapeDelay.cpp fx/DelayBlock.h fx/DelayBlock.cpp
     fx/FdnTank.h fx/FdnTank.cpp fx/FdnReverb.h fx/FdnReverb.cpp
     fx/PitchShifter.h fx/PitchShifter.cpp fx/ShimmerReverb.h fx/ShimmerReverb.cpp
-    fx/SpaceBlock.h fx/SpaceBlock.cpp)
+    fx/SpaceBlock.h fx/SpaceBlock.cpp
+    fx/Limiter.h fx/OutputStage.h fx/OutputStage.cpp fx/FxChain.h fx/FxChain.cpp)
 target_include_directories(dd_engine PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(dd_engine PUBLIC cxx_std_20)
 if(MSVC)
