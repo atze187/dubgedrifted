@@ -15,7 +15,8 @@ add_library(dd_plugin_shared STATIC
     presets/BankArchive.h presets/BankArchive.cpp
     presets/PresetValues.h presets/PresetValues.cpp
     presets/FactoryBank.h presets/FactoryBank.cpp
-    ParameterLayout.h ParameterLayout.cpp)
+    ParameterLayout.h ParameterLayout.cpp
+    TargetParams.h TargetParams.cpp)
 target_include_directories(dd_plugin_shared PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_definitions(dd_plugin_shared PUBLIC
     JUCE_WEB_BROWSER=0
@@ -53,6 +54,10 @@ target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/FxPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModPanel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SlotRow.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SlotRow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/EditView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/EditView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.h

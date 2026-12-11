@@ -86,6 +86,13 @@ public:
     // Ungültige Reihenfolge -> Standard (wie sanitize). Message-Thread.
     void setFxOrder(const FxOrder& order);
     void setFxBypass(FxBlock block, bool bypassed);
+    // Ändern genau einen Matrix-Slot 0..31 (gesäubert), den Schalter bzw. den Namen einer Gruppe 0..3
+    // (Name gesäubert: leer -> "A".."D"). Je ein Lock-Abschnitt, kein Reseed; ungültige Indizes werden
+    // ignoriert. Der Amount der Slots 0..7 gilt nur über die Host-Parameter (siehe PluginState), die
+    // UI schreibt ihn dorthin. Message-Thread.
+    void setSlot(int slot, const ModSlot& s);
+    void setGroupOn(int group, bool on);
+    void setGroupName(int group, const juce::String& name);
 
     // MIDI-Learn für CC-Slot 0..7: wird am Anfang des nächsten processBlock an die Engine gegeben, der
     // nächste eingehende CC (außer CC 0 und 1) wird zugewiesen. Beliebiger Thread.

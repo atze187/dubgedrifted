@@ -1,13 +1,20 @@
 #pragma once
+#include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "engine/ModIds.h"
 
 namespace dd::ui {
 
 // A captioned LED-segment slider bound to one parameter (SliderAttachment). A parameter whose range
 // is symmetric around zero (shape, pan, ...) is drawn bipolar. The value text comes from the parameter.
+//
+// A parameter that a matrix target modulates (dd::paramIdTarget) can show the modulated value as a light
+// stripe over the bar, from the set value to the modulated one: the owner feeds it with
+// setModulation() from its UI timer. Sliders of parameters that are not matrix targets ignore it.
 class ParamSlider final : public juce::Component
 {
 public:
@@ -15,12 +22,33 @@ public:
 
     juce::Slider& slider() { return slider_; }
     void resized() override;
+    void paintOverChildren(juce::Graphics& g) override;
+
+    const juce::String& paramId() const { return id_; }
+    // The matrix target of the parameter, if any.
+    std::optional<Target> modTarget() const { return target_; }
+    // routed: the target has a live matrix slot; modulated: the value the engine applied, in the unit of
+    // the parameter (Engine::Meter::targetMod). The stripe shows while routed and the modulated value
+    // differs visibly from the set value. No effect on a slider without a target.
+    void setModulation(bool routed, float modulated);
+    void clearModulation();
+    bool stripeVisible() const { return stripe_; }
+    // Position of the modulated value along the bar, 0..1 (valid while the stripe is visible).
+    float stripeProportion() const { return stripePos_; }
 
 private:
+    juce::String id_;
+    std::optional<Target> target_;
+    bool stripe_ = false;
+    float stripePos_ = 0.0f;
+
     juce::Label caption_;
     juce::Slider slider_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment_;
 };
+
+// Calls fn for every ParamSlider below root (any depth, hidden pages included).
+void forEachParamSlider(juce::Component& root, const std::function<void(ParamSlider&)>& fn);
 
 // A toggle button bound to a bool parameter (ButtonAttachment).
 class ParamToggle final : public juce::TextButton

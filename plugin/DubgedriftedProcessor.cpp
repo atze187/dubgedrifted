@@ -132,6 +132,42 @@ void DubgedriftedProcessor::setFxBypass(FxBlock block, bool bypassed)
     publishLocked(false);
 }
 
+void DubgedriftedProcessor::setSlot(int slot, const ModSlot& s)
+{
+    if (slot < 0 || slot >= kNumSlots)
+        return;
+    PluginState tmp;
+    tmp.slots[0] = s;
+    const ModSlot clean = sanitize(std::move(tmp)).slots[0];
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.slots[static_cast<std::size_t>(slot)] = clean;
+    publishLocked(false);
+}
+
+void DubgedriftedProcessor::setGroupOn(int group, bool on)
+{
+    if (group < 0 || group >= 4)
+        return;
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.groupOn[static_cast<std::size_t>(group)] = on;
+    publishLocked(false);
+}
+
+void DubgedriftedProcessor::setGroupName(int group, const juce::String& name)
+{
+    if (group < 0 || group >= 4)
+        return;
+    PluginState tmp;
+    tmp.groupNames[static_cast<std::size_t>(group)] = name;
+    const juce::String clean = sanitize(std::move(tmp)).groupNames[static_cast<std::size_t>(group)];
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.groupNames[static_cast<std::size_t>(group)] = clean;
+    publishLocked(false);
+}
+
 void DubgedriftedProcessor::requestLearn(int slot)
 {
     if (slot >= 0 && slot < kNumCcAssignments)

@@ -1,6 +1,7 @@
 #include "plugin/ui/ParamControls.h"
 #include <algorithm>
 #include <cmath>
+#include "plugin/TargetParams.h"
 #include "plugin/ui/PanelLook.h"
 
 namespace dd::ui {
@@ -34,6 +35,56 @@ ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::
     }
     addAndMakeVisible(slider_);
     attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, id, slider_);
+    id_ = id;
+    target_ = paramIdTarget(id);
+}
+
+void forEachParamSlider(juce::Component& root, const std::function<void(ParamSlider&)>& fn)
+{
+    for (auto* child : root.getChildren())
+    {
+        if (auto* ps = dynamic_cast<ParamSlider*>(child))
+            fn(*ps);
+        else
+            forEachParamSlider(*child, fn);
+    }
+}
+
+void ParamSlider::setModulation(bool routed, float modulated)
+{
+    bool show = false;
+    float pos = 0.0f;
+    if (target_.has_value() && routed && std::isfinite(modulated))
+    {
+        const auto base = static_cast<float>(slider_.valueToProportionOfLength(slider_.getValue()));
+        pos = std::clamp(static_cast<float>(slider_.valueToProportionOfLength(static_cast<double>(modulated))), 0.0f, 1.0f);
+        show = std::abs(pos - base) > 0.004f;
+    }
+    if (show != stripe_ || (show && pos != stripePos_))
+    {
+        stripe_ = show;
+        stripePos_ = show ? pos : 0.0f;
+        repaint();
+    }
+}
+
+void ParamSlider::clearModulation() { setModulation(false, 0.0f); }
+
+void ParamSlider::paintOverChildren(juce::Graphics& g)
+{
+    if (!stripe_)
+        return;
+    // Same bar geometry as PanelLook::drawLinearSlider
+    const auto track = slider_.getLookAndFeel().getSliderLayout(slider_).sliderBounds.toFloat()
+                           .translated(static_cast<float>(slider_.getX()), static_cast<float>(slider_.getY()));
+    constexpr float kBar = 8.0f;
+    const float top = track.getY() + (track.getHeight() - kBar) * 0.5f;
+    const float base = track.getX() + static_cast<float>(slider_.valueToProportionOfLength(slider_.getValue())) * track.getWidth();
+    const float mod = track.getX() + stripePos_ * track.getWidth();
+    g.setColour(panel::kText.withAlpha(0.28f));
+    g.fillRect(std::min(base, mod), top, std::max(1.0f, std::abs(mod - base)), kBar);
+    g.setColour(panel::kText.withAlpha(0.9f));
+    g.fillRect(mod - 1.0f, top - 1.0f, 2.0f, kBar + 2.0f);
 }
 
 void ParamSlider::resized()
