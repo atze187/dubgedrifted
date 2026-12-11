@@ -196,7 +196,7 @@ TEST_CASE("no preset needs midi to make sound", "[factory][render]")
 
 TEST_CASE("presets are modulated and playable", "[factory]")
 {
-    int customOrders = 0, bypassed = 0, frozen = 0, customGroupNames = 0, randomnessLfos = 0, hostLocked = 0;
+    int customOrders = 0, bypassed = 0, customGroupNames = 0, randomnessLfos = 0, hostLocked = 0;
     for (const auto& p : factoryBank().presets)
     {
         INFO(p.name);
@@ -215,7 +215,6 @@ TEST_CASE("presets are modulated and playable", "[factory]")
             }
         customOrders += p.state.order != defaultFxOrder() ? 1 : 0;
         bypassed += std::count(p.state.bypass.begin(), p.state.bypass.end(), true) > 0 ? 1 : 0;
-        frozen += number(p, "dd.reverb.freeze") >= 0.5 ? 1 : 0;
         for (int g = 0; g < 4; ++g)
         {
             if (p.state.groupNames[static_cast<std::size_t>(g)] != defaultGroupName(g))
@@ -256,7 +255,6 @@ TEST_CASE("presets are modulated and playable", "[factory]")
     }
     CHECK(customOrders >= 6);
     CHECK(bypassed >= 2);
-    CHECK(frozen >= 2);
     CHECK(customGroupNames >= 4);
     CHECK(randomnessLfos >= 4);
     CHECK(hostLocked >= 1);
@@ -377,4 +375,82 @@ TEST_CASE("the embedded bank matches the generator definition", "[factory]")
             CHECK(std::abs(x - y) <= 1e-4 * std::max(1.0, std::abs(y)));
         }
     }
+}
+
+TEST_CASE("no factory preset loads with freeze enabled", "[factory]")
+{
+    // Ein eingefrorener, leerer Hallraum bleibt stumm (Eingang gesperrt): Freeze ist eine Spielgeste.
+    for (const auto& p : factoryBank().presets)
+    {
+        INFO(p.name);
+        CHECK(number(p, "dd.reverb.freeze") < 0.5);
+    }
+}
+
+TEST_CASE("frozen presets keep a long decay", "[factory]")
+{
+    int found = 0;
+    for (const auto& p : factoryBank().presets)
+        if (p.name == "Frozen Horizon" || p.name == "Frozen Choir")
+        {
+            ++found;
+            INFO(p.name);
+            CHECK(number(p, "dd.reverb.decay") >= 25.0);
+            CHECK(p.description.length() <= 200);
+            CHECK(p.description.containsIgnoreCase("freeze"));
+        }
+    CHECK(found == 2);
+}
+
+TEST_CASE("the space block is audible in the frozen presets", "[factory][render]")
+{
+    Fixture fx;
+    for (const char* name : {"Frozen Horizon", "Frozen Choir"})
+    {
+        const Preset* preset = nullptr;
+        for (const auto& p : factoryBank().presets)
+            if (p.name == name)
+                preset = &p;
+        REQUIRE(preset != nullptr);
+        auto bypassed = *preset;
+        bypassed.state.bypass[static_cast<std::size_t>(FxBlock::Space)] = true;
+        const auto a = renderPreset(*preset, 6.0);
+        const auto b = renderPreset(bypassed, 6.0);
+        REQUIRE(a.left.size() == b.left.size());
+        double sum = 0.0;
+        for (std::size_t i = 0; i < a.left.size(); ++i)
+        {
+            const double dl = static_cast<double>(a.left[i]) - b.left[i];
+            const double dr = static_cast<double>(a.right[i]) - b.right[i];
+            sum += dl * dl + dr * dr;
+        }
+        const double diffDb = 20.0 * std::log10(std::sqrt(sum / static_cast<double>(2 * a.left.size())) + 1e-12);
+        INFO(name << ": difference with Space bypassed " << diffDb << " dBFS");
+        // Rand: Unterschied größer als -40 dBFS (Klang ist etwa -20 dBFS), ein stummer Space-Block ergibt ~ -240.
+        CHECK(diffDb > -40.0);
+    }
+}
+
+TEST_CASE("every rhythmic motion preset has a tempo-synced square or sample-and-hold LFO", "[factory]")
+{
+    int count = 0, hostLocked = 0;
+    for (const auto& p : factoryBank().presets)
+    {
+        if (p.category != Category::RhythmicMotion)
+            continue;
+        ++count;
+        bool found = false;
+        for (int l = 1; l <= 4; ++l)
+        {
+            const juce::String n(l);
+            const int shape = static_cast<int>(number(p, ("dd.lfo" + n + ".shape").toRawUTF8()));
+            const bool synced = number(p, ("dd.lfo" + n + ".sync").toRawUTF8()) >= 0.5;
+            found = found || (synced && (shape == 4 /* Square */ || shape == 6 /* Sample & Hold */));
+            hostLocked += number(p, ("dd.lfo" + n + ".hostLock").toRawUTF8()) >= 0.5 ? 1 : 0;
+        }
+        INFO(p.name);
+        CHECK(found);
+    }
+    CHECK(count == 4);
+    CHECK(hostLocked >= 1);
 }

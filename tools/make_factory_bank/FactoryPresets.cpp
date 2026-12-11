@@ -241,7 +241,7 @@ void frozenHorizon(Builder& b)
     b.filter(1400.0f, 0.15f);
     b.texture(0.1f, 1000.0f, 0.0f, 16.0f, 1.0f, 0.0f);
     b.delay(0.75f, 0.55f, 0.4f, 0.2f, 0.3f);
-    b.reverb(0.9f, 35.0f, 0.5f, 0.5f, true);
+    b.reverb(0.9f, 35.0f, 0.5f, 0.5f);
     b.shimmer(0.6f, 0.25f, 0.5f, 12.0f, 0.8f, 5000.0f);
     b.output(-6.0f);
     // A "Drift": Oszillatoren schweben gegeneinander
@@ -666,10 +666,10 @@ void frozenChoir(Builder& b)
     b.filter(2200.0f, 0.3f, 0.15f);
     b.texture(0.0f, 800.0f, 0.6f, 16.0f, 1.0f, 0.0f, 0.5f);
     b.delay(0.8f, 0.6f, 0.45f, 0.25f, 0.25f);
-    b.reverb(0.9f, 25.0f, 0.4f, 0.3f, true);
+    b.reverb(0.9f, 30.0f, 0.4f, 0.4f);
     b.shimmer(0.7f, 0.35f, 0.6f, 12.0f, 0.8f, 7000.0f);
     b.order(FxBlock::Texture, FxBlock::Filter, FxBlock::Space, FxBlock::Delay);
-    b.output(0.0f);
+    b.output(-3.0f);
     b.slot(0, S::Lfo1, T::Osc1FineTune, 0.05f);
     b.slot(1, S::Lfo1, T::Osc2FineTune, 0.05f);
     b.slot(2, S::Lfo3, T::FilterCutoff, 0.3f);
@@ -818,7 +818,7 @@ void tidalLoom(Builder& b)
     b.lfoSync(1, LfoShape::Triangle, div(k2Bars), true, 1.0f, 0.0f);
     b.lfoSync(2, LfoShape::Triangle, div(k2Bars), true, 1.0f, 0.333f);
     b.lfoSync(3, LfoShape::Triangle, div(k2Bars), true, 1.0f, 0.667f);
-    b.lfoSync(4, LfoShape::Sine, div(k4Bars), true, 1.0f, 0.0f, 0.2f, 0.2f, 0.3f);
+    b.lfoSync(4, LfoShape::Square, div(kBar), true, 0.6f, 0.0f, 0.2f, 0.2f, 0.0f);
     b.filter(2200.0f, 0.25f);
     b.delaySync(div(k1_2, 1), 0.5f, 0.5f, 0.2f, 0.25f);
     b.reverb(0.8f, 9.0f, 0.4f, 0.35f);
@@ -828,7 +828,7 @@ void tidalLoom(Builder& b)
     b.slot(0, S::Lfo1, T::Osc1Level, 0.2f);
     b.slot(1, S::Lfo2, T::Osc2Level, 0.2f);
     b.slot(2, S::Lfo3, T::Osc3Level, 0.2f);
-    b.slot(3, S::Lfo4, T::FilterCutoff, 0.4f);
+    b.slot(3, S::Lfo4, T::FilterCutoff, 0.3f);
     b.groupName(0, "Weave");
     b.slot(8, S::Lfo4, T::ShimmerMix, 0.1f);
     b.slot(9, S::Lfo1, T::Osc1Pan, 0.4f);
@@ -1017,7 +1017,7 @@ const std::vector<Entry>& entries()
 {
     static const std::vector<Entry> list = {
         {"Frozen Horizon", Category::Atmospheres, {"Ambient", "Slow", "Shimmer"},
-         "A wide pad that hangs motionless on the horizon while two detuned layers beat against each other very slowly.",
+         "A wide, slowly beating pad with a 35 s reverb decay: hold the tail by switching Freeze on while you play.",
          0xA7101u, frozenHorizon},
         {"Endless Fog", Category::Atmospheres, {"Ambient", "Dark", "Generative"},
          "A dark bed of noise and sines that keeps changing colour as random walks move filter and reverb.",
@@ -1059,7 +1059,7 @@ const std::vector<Entry>& entries()
          "Bright triangle and sine tones open into a big octave shimmer that swells and recedes.",
          0xC4101u, crystalBloom},
         {"Frozen Choir", Category::ShimmerSpaces, {"Shimmer", "Ambient", "Slow"},
-         "A vowel-like choir of detuned saws with vibrato, lifted by shimmer and a frozen reverb.",
+         "A vowel-like choir of detuned saws with vibrato and shimmer; switch Freeze on to hold the reverb tail.",
          0xC4102u, frozenChoir},
         {"Aurora Stairs", Category::ShimmerSpaces, {"Shimmer", "Bright", "Generative"},
          "The shimmer pitch hops randomly up and down like stairs while soft sines wander in the space.",
