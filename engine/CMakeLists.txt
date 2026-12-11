@@ -7,7 +7,9 @@ add_library(dd_engine STATIC
     RandomWalk.h Drift.h Drift.cpp RandomSource.h RandomSource.cpp
     ModIds.h ModMatrix.h ModMatrix.cpp
     MidiSources.h MidiSources.cpp
-    fx/SvFilter.h fx/SvFilter.cpp fx/FilterBlock.h fx/FilterBlock.cpp)
+    fx/SvFilter.h fx/SvFilter.cpp fx/FilterBlock.h fx/FilterBlock.cpp
+    fx/Saturator.h fx/Saturator.cpp fx/Resonator.h fx/Resonator.cpp
+    fx/Bitcrush.h fx/Bitcrush.cpp fx/TextureBlock.h fx/TextureBlock.cpp)
 target_include_directories(dd_engine PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(dd_engine PUBLIC cxx_std_20)
 if(MSVC)
