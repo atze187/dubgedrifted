@@ -10,7 +10,10 @@ add_library(dd_engine STATIC
     fx/SvFilter.h fx/SvFilter.cpp fx/FilterBlock.h fx/FilterBlock.cpp
     fx/Saturator.h fx/Saturator.cpp fx/Resonator.h fx/Resonator.cpp
     fx/Bitcrush.h fx/Bitcrush.cpp fx/TextureBlock.h fx/TextureBlock.cpp
-    fx/TapeDelay.h fx/TapeDelay.cpp fx/DelayBlock.h fx/DelayBlock.cpp)
+    fx/TapeDelay.h fx/TapeDelay.cpp fx/DelayBlock.h fx/DelayBlock.cpp
+    fx/FdnTank.h fx/FdnTank.cpp fx/FdnReverb.h fx/FdnReverb.cpp
+    fx/PitchShifter.h fx/PitchShifter.cpp fx/ShimmerReverb.h fx/ShimmerReverb.cpp
+    fx/SpaceBlock.h fx/SpaceBlock.cpp)
 target_include_directories(dd_engine PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_features(dd_engine PUBLIC cxx_std_20)
 if(MSVC)
