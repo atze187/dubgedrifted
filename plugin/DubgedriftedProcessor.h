@@ -1,16 +1,50 @@
 #pragma once
+#include <array>
+#include <atomic>
+#include <cstdint>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "engine/Engine.h"
+#include "engine/EngineParams.h"
+#include "plugin/HostTransport.h"
+#include "plugin/ParameterLayout.h"
+#include "plugin/PluginState.h"
+#include "plugin/StateHandoff.h"
 
 namespace dd {
 
-class DubgedriftedProcessor : public juce::AudioProcessor {
+// Version des gesamten Prozessorzustands (APVTS + PluginState in einem ValueTree).
+constexpr int kProcessorStateVersion = 1;
+
+// Instrument: Stereo-Ausgang, MIDI-Eingang (omni).
+//
+// Threads: Parameter laufen über das APVTS (Atomics). Der PluginState wird auf der Message-Seite
+// bearbeitet (setPluginState, setStateInformation; stateLock_ schützt nur diese Seite) und über
+// einen lock-freien Dreifachpuffer an den Audio-Thread übergeben. processBlock sperrt nicht und
+// allokiert nicht.
+//
+// processBlock: Parameter und Zustand einmal pro Block lesen, Engine::setParams (jeden Block; die
+// Engine wendet nur Änderungen an), Block an den Sample-Positionen der MIDI-Ereignisse teilen, für
+// jeden Teilblock die fortgeschriebene Host-Zeit übergeben. MIDI: Note On/Off (Velocity 0 = Off),
+// CC (CC 1 Mod Wheel in der Engine, CC 120/123 = alle Noten aus), Pitch Bend, Channel Pressure und
+// Poly Aftertouch (beide als globaler Aftertouch). Das Sustain-Pedal (CC 64) hat keine
+// Haltefunktion, es geht nur als normaler CC an die Engine (als CC-Slot-Quelle zuweisbar).
+//
+// Seed: ein geladener Zustand (setStateInformation) startet die Engine neu (Engine::reseed am Anfang
+// des nächsten processBlock bzw. im nächsten prepareToPlay): gleiche Seeds und Noten ergeben
+// dasselbe Audio, Bypass und Reihenfolge des geladenen Zustands gelten sofort ohne Überblendung.
+// Mit randomSeedOnLoad bekommt der Zustand beim Laden einen neuen Seed (Message-Thread).
+class DubgedriftedProcessor : public juce::AudioProcessor
+{
 public:
+    static constexpr int kNumMeters = 11; // 4 LFO, 4 Drift, 2 Random, 1 Envelope
+
     DubgedriftedProcessor();
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -24,14 +58,78 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
-    const juce::String getProgramName(int) override { return "Default"; }  // the validator rejects empty names
+    const juce::String getProgramName(int) override { return "Default"; } // der Validator lehnt leere Namen ab
     void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState& parameters() { return apvts_; }
+
+    // Aktueller Zustand (inklusive per MIDI-Learn gelernter CCs). Message-Thread.
+    PluginState getPluginState();
+    // Übernimmt einen bearbeiteten Zustand (gesäubert) und reicht ihn lock-frei an den Audio-Thread.
+    // Ein geänderter Seed wirkt ab dem nächsten Block (Engine::reseed). Unveränderte CC-Zuweisungen
+    // behalten gelernte Werte. Message-Thread.
+    void setPluginState(const PluginState& s);
+
+    // MIDI-Learn für CC-Slot 0..7: wird am Anfang des nächsten processBlock an die Engine gegeben, der
+    // nächste eingehende CC (außer CC 0 und 1) wird zugewiesen. Beliebiger Thread.
+    void requestLearn(int slot);
+
+    // Modulationswerte vom Ende des letzten Blocks. Beliebiger Thread.
+    Engine::Meter meterSnapshot() const;
+
+#ifdef DD_TEST_HOOKS
+    // Nur für Tests, nur aufrufen, während kein processBlock läuft.
+    const Engine& engineForTest() const { return engine_; }
+    const PluginState& audioStateForTest() const { return handoff_.readBuffer().state; }
+#endif
+
 private:
+    struct Published
+    {
+        PluginState state;
+        std::uint32_t generation = 0;
+    };
+
+    void publishLocked(bool reseed);
+    void syncLearnedLocked();
+    void consumeState();           // Audio-Thread (oder prepareToPlay)
+    void buildParams();            // Audio-Thread (oder prepareToPlay)
+    void handleMidi(const std::uint8_t* data, int size);
+    void renderRange(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host);
+    void finishLearnIfDone();
+    void publishMeter();
+
+    juce::AudioProcessorValueTreeState apvts_;
+    ParamCache cache_;
+    Engine engine_;
+    EngineParams params_{};
+    double sampleRate_ = 48000.0;
+
+    // Message-Seite
+    juce::CriticalSection stateLock_;
+    PluginState state_{};
+    std::uint32_t generation_ = 0;
+
+    // Übergabe Message -> Audio
+    TripleBuffer<Published> handoff_;
+    std::atomic<bool> pendingReseed_{false};
+    std::atomic<int> learnRequest_{-1};
+    // Ergebnis eines MIDI-Learn (Audio -> Message): Bit 63 gültig, Bits 56..62 Generation & 0x7F,
+    // Bits 7*s..7*s+6 der CC von Slot s.
+    std::atomic<std::uint64_t> learnResult_{0};
+
+    // Audio-Thread
+    std::array<int, kNumCcAssignments> ccAudio_{};
+    std::uint32_t audioGeneration_ = 0;
+    int learnSlot_ = -1;
+    std::array<float, 256> scratchL_{}, scratchR_{};
+
+    std::array<std::atomic<float>, kNumMeters> meter_{};
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DubgedriftedProcessor)
 };
 
-}  // namespace dd
+} // namespace dd

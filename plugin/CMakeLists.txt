@@ -1,14 +1,39 @@
-# Plugin code without Processor/Editor (state and presets are added here by later tasks).
+# Plugin code without Processor/Editor, which the tests can link too.
 add_library(dd_plugin_shared STATIC
-    PluginInfo.h PluginInfo.cpp)
+    PluginInfo.h PluginInfo.cpp
+    StateHandoff.h
+    HostTransport.h HostTransport.cpp
+    PluginState.h PluginState.cpp
+    ParameterLayout.h ParameterLayout.cpp)
 target_include_directories(dd_plugin_shared PUBLIC ${PROJECT_SOURCE_DIR})
+target_compile_definitions(dd_plugin_shared PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0)
 target_link_libraries(dd_plugin_shared PUBLIC
     dd_engine
     juce::juce_core
     juce::juce_data_structures
+    juce::juce_audio_basics
+    juce::juce_audio_processors
     PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+# Processor and Editor as sources that each target compiles with its own flags
+# (plugin and dd_plugin_tests), so the tests can instantiate both.
+add_library(dd_plugin_ui INTERFACE)
+target_sources(dd_plugin_ui INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/DubgedriftedProcessor.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/DubgedriftedProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.cpp)
+target_include_directories(dd_plugin_ui INTERFACE ${PROJECT_SOURCE_DIR})
+target_link_libraries(dd_plugin_ui INTERFACE
+    dd_engine
+    dd_plugin_shared
+    juce::juce_audio_utils
+    juce::juce_audio_processors
+    juce::juce_gui_basics)
 
 juce_add_plugin(Dubgedrifted
     COMPANY_NAME "atze187"
@@ -25,9 +50,6 @@ juce_add_plugin(Dubgedrifted
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth)
 
-target_sources(Dubgedrifted PRIVATE
-    DubgedriftedProcessor.h DubgedriftedProcessor.cpp
-    ui/Editor.h ui/Editor.cpp)
 target_include_directories(Dubgedrifted PRIVATE ${PROJECT_SOURCE_DIR})
 target_compile_definitions(Dubgedrifted PUBLIC
     JUCE_WEB_BROWSER=0
@@ -36,6 +58,7 @@ target_compile_definitions(Dubgedrifted PUBLIC
 target_link_libraries(Dubgedrifted PRIVATE
     dd_engine
     dd_plugin_shared
+    dd_plugin_ui
     juce::juce_audio_utils
     juce::juce_audio_processors
     juce::juce_gui_basics

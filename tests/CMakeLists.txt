@@ -6,3 +6,25 @@ add_executable(dd_tests
 target_link_libraries(dd_tests PRIVATE dd_engine Catch2::Catch2WithMain)
 include(Catch)
 catch_discover_tests(dd_tests)
+
+# Plugin-side tests (parameters, state, processor, UI): JUCE console app that links dd_plugin_shared
+# and compiles the Processor/Editor sources (dd_plugin_ui) itself.
+juce_add_console_app(dd_plugin_tests PRODUCT_NAME "DubgedriftedPluginTests")
+target_sources(dd_plugin_tests PRIVATE
+    plugin/PluginTestUtil.h
+    plugin/test_ParameterLayout.cpp
+    plugin/test_PluginState.cpp
+    plugin/test_HostTransport.cpp
+    plugin/test_Processor.cpp
+    plugin/test_Editor.cpp)
+target_link_libraries(dd_plugin_tests PRIVATE
+    dd_plugin_shared
+    dd_plugin_ui
+    Catch2::Catch2WithMain
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+target_compile_definitions(dd_plugin_tests PRIVATE
+    DD_TEST_HOOKS=1
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0)
+catch_discover_tests(dd_plugin_tests)
