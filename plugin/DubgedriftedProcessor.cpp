@@ -151,6 +151,8 @@ Engine::Meter DubgedriftedProcessor::meterSnapshot() const
     m.envelope = meter_[k].load(std::memory_order_relaxed);
     for (std::size_t i = 0; i < 4; ++i)
         m.playedNote[i] = playedNote_[i].load(std::memory_order_relaxed);
+    for (std::size_t i = 0; i < targetMod_.size(); ++i)
+        m.targetMod[i] = targetMod_[i].load(std::memory_order_relaxed);
     return m;
 }
 
@@ -378,6 +380,8 @@ void DubgedriftedProcessor::publishMeter()
     meter_[k].store(m.envelope, std::memory_order_relaxed);
     for (std::size_t i = 0; i < 4; ++i)
         playedNote_[i].store(m.playedNote[i], std::memory_order_relaxed);
+    for (std::size_t i = 0; i < targetMod_.size(); ++i)
+        targetMod_[i].store(m.targetMod[i], std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------------------------

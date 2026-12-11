@@ -59,6 +59,11 @@ public:
         // Gespielte Note je Oszillator (nur Anzeige, 0 = keine; Note 0 wird nicht gemeldet): MIDI = klingende
         // Note (bleibt im Release stehen), Both = gehaltene Note, Auto = keine.
         int playedNote[4];
+        // Wert jedes Modulationsziels nach Anwendung der Matrix (natuerliche Einheit, geklemmt auf den
+        // Zielbereich, genau der Wert, den die Engine am letzten Rasterpunkt angewendet hat; ohne Routing
+        // der Basiswert). Nur Anzeige: wird am Ende jedes Rasterschritts geschrieben, aendert weder DSP
+        // noch Zufallsstroeme. Index = static_cast<int>(Target).
+        float targetMod[static_cast<int>(Target::Count)];
     };
 
     void prepare(double sampleRate, int maxBlock);
@@ -119,6 +124,8 @@ private:
     void pushModulatorParams();
     void controlUpdate();
     void updateOscTargets();
+    void setTargetMeter(Target t, float v);
+    void publishOscTargets(int i);
     void updateEffects();
     void advanceModulators(const HostTime& ht);
     void renderSample(float& outL, float& outR);

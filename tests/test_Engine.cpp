@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -848,4 +849,36 @@ TEST_CASE("release and immediate retrigger of the same note is not doubled", "[e
     INFO("E " << en << " C " << c << " rms " << db(ddtest::rms(win)) << " one osc " << oneOscDb());
     REQUIRE(c < en - 30.0);
     REQUIRE(std::abs(db(ddtest::rms(win)) - oneOscDb()) < 0.5);
+}
+
+TEST_CASE("meter reports the modulated value of each target", "[engine][meter]")
+{
+    EngineParams p = singleOsc(dd::OscMode::Auto, dd::Waveform::Saw);
+    p.filter.cutoffHz = 1000.0f;
+    p.bypass = {false, true, true, true};
+    p.slots[0] = slot(Source::Lfo1, Target::FilterCutoff, 1.0f);
+    p.lfo[0].rateHz = 5.0f;
+    p.lfo[0].depth = 1.0f;
+    p.output.pan = 0.25f;
+
+    Engine e;
+    e.prepare(kSr, 512);
+    e.setParams(p);
+
+    float lo = 1.0e9f, hi = -1.0e9f;
+    for (int i = 0; i < 40; ++i)
+    {
+        render(e, static_cast<std::int64_t>(i) * 512, 512, 512);
+        const float c = e.meter().targetMod[static_cast<std::size_t>(Target::FilterCutoff)];
+        lo = std::min(lo, c);
+        hi = std::max(hi, c);
+        // an unrouted target reports its base value (the parameter) at all times
+        CHECK(e.meter().targetMod[static_cast<std::size_t>(Target::OutputPan)] == Catch::Approx(0.25f));
+        CHECK(e.meter().targetMod[static_cast<std::size_t>(Target::FilterResonance)] == Catch::Approx(p.filter.resonance));
+    }
+    // amount 1 on the cutoff = +-5 octaves around 1 kHz, clamped to the parameter range
+    CHECK(lo < 500.0f);
+    CHECK(hi > 2000.0f);
+    CHECK(lo >= 20.0f);
+    CHECK(hi <= 20000.0f);
 }

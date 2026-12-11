@@ -370,15 +370,20 @@ void Engine::pushModulatorParams()
         lp.rateHz = modulatedValue(lfoTarget(i, 0), lp.rateHz, mod(lfoTarget(i, 0)));
         lp.depth = modulatedValue(lfoTarget(i, 1), lp.depth, mod(lfoTarget(i, 1)));
         lp.phase = modulatedValue(lfoTarget(i, 2), lp.phase, mod(lfoTarget(i, 2)));
+        setTargetMeter(lfoTarget(i, 0), lp.rateHz);
+        setTargetMeter(lfoTarget(i, 1), lp.depth);
+        setTargetMeter(lfoTarget(i, 2), lp.phase);
         lp.rateDrift = clamp01(fin(lp.rateDrift, 0.0f));
         lp.depthDrift = clamp01(fin(lp.depthDrift, 0.0f));
         lp.shapeDrift = clamp01(fin(lp.shapeDrift, 0.0f));
         lfo_[si].setParams(lp);
 
         const DriftParams& d = params_.drift[si];
-        drift_[si].setParams(modulatedValue(driftTarget(i, 0), d.rateHz, mod(driftTarget(i, 0))),
-                             modulatedValue(driftTarget(i, 1), d.range, mod(driftTarget(i, 1))),
-                             clamp01(fin(d.smoothing, 0.0f)));
+        const float driftRate = modulatedValue(driftTarget(i, 0), d.rateHz, mod(driftTarget(i, 0)));
+        const float driftRange = modulatedValue(driftTarget(i, 1), d.range, mod(driftTarget(i, 1)));
+        setTargetMeter(driftTarget(i, 0), driftRate);
+        setTargetMeter(driftTarget(i, 1), driftRange);
+        drift_[si].setParams(driftRate, driftRange, clamp01(fin(d.smoothing, 0.0f)));
     }
     for (std::size_t i = 0; i < 2; ++i)
     {
@@ -589,6 +594,24 @@ void Engine::snapOscFreq(int i)
     s.freq0 = s.freq1 = oscFreq(i);
 }
 
+void Engine::setTargetMeter(Target t, float v)
+{
+    meter_.targetMod[static_cast<std::size_t>(t)] = v;
+}
+
+// Anzeigewerte der sechs Oszillator-Ziele (Level ohne Mute).
+void Engine::publishOscTargets(int i)
+{
+    const auto si = static_cast<std::size_t>(i);
+    const OscParams& o = params_.osc[si];
+    setTargetMeter(oscTarget(i, 0), modulatedValue(oscTarget(i, 0), o.semitones, mod(oscTarget(i, 0))));
+    setTargetMeter(oscTarget(i, 1), modulatedValue(oscTarget(i, 1), o.cents, mod(oscTarget(i, 1))));
+    setTargetMeter(oscTarget(i, 2), modulatedValue(oscTarget(i, 2), clamp01(fin(o.level, 0.5f)), mod(oscTarget(i, 2))));
+    setTargetMeter(oscTarget(i, 3), modulatedValue(oscTarget(i, 3), o.pan, mod(oscTarget(i, 3))));
+    setTargetMeter(oscTarget(i, 4), modulatedValue(oscTarget(i, 4), o.phaseOffset, mod(oscTarget(i, 4))));
+    setTargetMeter(oscTarget(i, 5), modulatedValue(oscTarget(i, 5), o.shape, mod(oscTarget(i, 5))));
+}
+
 void Engine::updateOscTargets()
 {
     for (int i = 0; i < 4; ++i)
@@ -603,6 +626,7 @@ void Engine::updateOscTargets()
         s.width0 = s.width1;
 
         s.freq1 = oscFreq(i);
+        publishOscTargets(i);
         const float level = o.mute ? 0.0f : modulatedValue(oscTarget(i, 2), clamp01(fin(o.level, 0.5f)), mod(oscTarget(i, 2)));
         const float pan = modulatedValue(oscTarget(i, 3), o.pan, mod(oscTarget(i, 3)));
         const float angle = (pan + 1.0f) * 0.25f * kPi; // Equal Power wie mixChannels
@@ -639,6 +663,10 @@ void Engine::updateEffects()
         modulatedValue(Target::FilterDrive, f.drive, mod(Target::FilterDrive)),
         modulatedValue(Target::FilterMix, f.mix, mod(Target::FilterMix)),
     };
+    setTargetMeter(Target::FilterCutoff, fp[0]);
+    setTargetMeter(Target::FilterResonance, fp[1]);
+    setTargetMeter(Target::FilterDrive, fp[3]);
+    setTargetMeter(Target::FilterMix, fp[4]);
     if (!sentValid_ || !sameArray(fp, sentFilter_))
     {
         fx_.filter().setParams(fp[0], fp[1], fp[2], fp[3], fp[4]);
@@ -655,6 +683,9 @@ void Engine::updateEffects()
         modulatedValue(Target::TextureCrushMix, t.crushMix, mod(Target::TextureCrushMix)),
         modulatedValue(Target::TextureMix, t.mix, mod(Target::TextureMix)),
     };
+    for (int k = 0; k < 7; ++k)
+        setTargetMeter(static_cast<Target>(static_cast<int>(Target::TextureSaturationAmount) + k),
+                       tp[static_cast<std::size_t>(k)]);
     if (!sentValid_ || !sameArray(tp, sentTexture_))
     {
         fx_.texture().setParams(tp[0], tp[1], tp[2], tp[3], tp[4], tp[5], tp[6]);
@@ -677,6 +708,11 @@ void Engine::updateEffects()
         modulatedValue(Target::DelayModDepth, d.wow, mod(Target::DelayModDepth)),
         modulatedValue(Target::DelayWetDry, d.wetDry, mod(Target::DelayWetDry)),
     };
+    setTargetMeter(Target::DelayTime, dp[0]);
+    setTargetMeter(Target::DelayFeedback, dp[1]);
+    setTargetMeter(Target::DelayWetDry, dp[4]);
+    setTargetMeter(Target::DelayFilter, dp[2]);
+    setTargetMeter(Target::DelayModDepth, dp[3]);
     if (!sentValid_ || !sameArray(dp, sentDelay_))
     {
         fx_.delay().setParams(dp[0], false, d.division, bpm, dp[1], dp[2], dp[3], dp[4]);
@@ -690,6 +726,8 @@ void Engine::updateEffects()
         modulatedValue(Target::ReverbDamping, rv.damping, mod(Target::ReverbDamping)),
         modulatedValue(Target::ReverbMix, rv.mix, mod(Target::ReverbMix)),
     };
+    for (int k = 0; k < 4; ++k)
+        setTargetMeter(static_cast<Target>(static_cast<int>(Target::ReverbSize) + k), rp[static_cast<std::size_t>(k)]);
     if (!sentValid_ || !sameArray(rp, sentReverb_))
     {
         fx_.space().setReverb(rp[0], rp[1], rp[2], rp[3]);
@@ -705,6 +743,8 @@ void Engine::updateEffects()
         modulatedValue(Target::ShimmerDiffusion, sh.diffusion, mod(Target::ShimmerDiffusion)),
         modulatedValue(Target::ShimmerTone, sh.toneHz, mod(Target::ShimmerTone)),
     };
+    for (int k = 0; k < 6; ++k)
+        setTargetMeter(static_cast<Target>(static_cast<int>(Target::ShimmerAmount) + k), sp[static_cast<std::size_t>(k)]);
     if (!sentValid_ || !sameArray(sp, sentShimmer_))
     {
         fx_.space().setShimmer(sp[0], sp[1], sp[2], sp[3], sp[4], sp[5]);
@@ -717,6 +757,8 @@ void Engine::updateEffects()
         modulatedValue(Target::OutputWidth, o.width, mod(Target::OutputWidth)),
         modulatedValue(Target::OutputVolume, o.volumeDb, mod(Target::OutputVolume)),
     };
+    for (int k = 0; k < 3; ++k)
+        setTargetMeter(static_cast<Target>(static_cast<int>(Target::OutputPan) + k), op[static_cast<std::size_t>(k)]);
     if (!sentValid_ || !sameArray(op, sentOutput_))
     {
         fx_.output().setParams(op[0], op[1], op[2]);

@@ -149,6 +149,7 @@ private:
 
     std::array<std::atomic<float>, kNumMeters> meter_{};
     std::array<std::atomic<int>, 4> playedNote_{};
+    std::array<std::atomic<float>, static_cast<std::size_t>(Target::Count)> targetMod_{};
     std::atomic<float> cpuLoad_{0.0f};
     float cpuSmoothed_ = 0.0f; // Audio-Thread
 
