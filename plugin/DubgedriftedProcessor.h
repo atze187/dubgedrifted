@@ -9,6 +9,7 @@
 #include "plugin/HostTransport.h"
 #include "plugin/ParameterLayout.h"
 #include "plugin/PluginState.h"
+#include "plugin/ScopeBuffer.h"
 #include "plugin/StateHandoff.h"
 
 namespace dd {
@@ -101,6 +102,10 @@ public:
     // Modulationswerte vom Ende des letzten Blocks. Beliebiger Thread.
     Engine::Meter meterSnapshot() const;
 
+    // Endausgang (nach dem Limiter) für die Performance-Ansicht: processBlock schiebt jeden gerenderten
+    // Block hinein (lock-frei, ohne Allokation; im Host-Bypass nichts), die UI liest ihn im Timer.
+    ScopeBuffer& scopeBuffer() { return scope_; }
+
     // Geglättete Last von processBlock in Prozent (0..100) der Echtzeit-Zeit eines Blocks, bezogen auf
     // einen Kern. Beliebiger Thread.
     float cpuLoadPercent() const { return cpuLoad_.load(std::memory_order_relaxed); }
@@ -154,6 +159,7 @@ private:
     bool bypassed_ = false; // letzter Block war ein Host-Bypass
     std::array<float, 256> scratchL_{}, scratchR_{};
 
+    ScopeBuffer scope_;
     std::array<std::atomic<float>, kNumMeters> meter_{};
     std::array<std::atomic<int>, 4> playedNote_{};
     std::array<std::atomic<float>, static_cast<std::size_t>(Target::Count)> targetMod_{};

@@ -30,7 +30,8 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/test_Editor.cpp
     plugin/test_EditView.cpp
     plugin/test_TargetParams.cpp
-    plugin/test_MatrixPanel.cpp)
+    plugin/test_MatrixPanel.cpp
+    plugin/test_Performance.cpp)
 target_link_libraries(dd_plugin_tests PRIVATE
     dd_plugin_shared
     dd_plugin_ui

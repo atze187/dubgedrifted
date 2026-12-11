@@ -282,6 +282,8 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         buffer.clear(ch, 0, n);
 
     finishLearnIfDone();
+    if (buffer.getNumChannels() >= 1 && n > 0)
+        scope_.push(buffer.getReadPointer(0), buffer.getNumChannels() >= 2 ? buffer.getReadPointer(1) : nullptr, n);
     publishMeter();
     publishCpuLoad(started, n);
 }
