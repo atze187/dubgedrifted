@@ -402,6 +402,19 @@ void Engine::noteOn(int note, float velocity)
         keyHeld_[ni] = true;
         ++keysHeld_;
     }
+    if (!wasHeld)
+    {
+        // Das Gate öffnet wieder (z.B. mitten in der Release-Fahne): losgelassene Noten dürfen mit dem
+        // neuen Attack nicht wieder aufleben. Alle MIDI-Oszillatoren ohne gehaltene Note blenden in 5 ms
+        // aus; der Oszillator, der die neue Note bekommt, wechselt danach per Ducking die Tonhöhe.
+        for (std::size_t i = 0; i < 4; ++i)
+            if (applied_.osc[i].mode == OscMode::Midi && alloc_.noteFor(static_cast<int>(i)) < 0)
+            {
+                voice_[i].target = 0.0f;
+                voice_[i].switching = false;
+                voice_[i].pending = -1;
+            }
+    }
     const auto res = alloc_.noteOn(note);
     if (res.osc >= 0)
         assignNote(res.osc, note);

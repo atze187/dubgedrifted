@@ -36,7 +36,13 @@ function Do-Build {
     if (-not (Test-Path (Join-Path $buildDir 'CMakeCache.txt'))) { Do-Configure }
     Invoke-Checked 'build' { & $cmake --build --preset $preset --parallel }
 }
-function Do-Test { Invoke-Checked 'test' { & $ctest --preset $preset } }
+function Do-Test {
+    # Lokal wird das CPU-Budget (1 s fuer 10 s Audio, nur Release) erzwungen; CI setzt die Variable nicht.
+    $previous = $env:DD_CPU_BUDGET
+    $env:DD_CPU_BUDGET = '1'
+    try { Invoke-Checked 'test' { & $ctest --preset $preset } }
+    finally { $env:DD_CPU_BUDGET = $previous }
+}
 
 function Do-Validate {
     $pluginval = Join-Path $root 'tools\bin\pluginval.exe'

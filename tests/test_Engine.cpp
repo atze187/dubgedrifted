@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <vector>
@@ -121,6 +122,23 @@ bool bitEqual(const std::vector<float>& a, const std::vector<float>& b)
 bool allFinite(const std::vector<float>& v)
 {
     return std::all_of(v.begin(), v.end(), [](float x) { return std::isfinite(x); });
+}
+
+// true, wenn die Umgebungsvariable DD_CPU_BUDGET genau "1" ist.
+[[maybe_unused]] bool cpuBudgetEnabled()
+{
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&value, &len, "DD_CPU_BUDGET") != 0 || value == nullptr)
+        return false;
+    const bool on = std::strcmp(value, "1") == 0;
+    std::free(value);
+    return on;
+#else
+    const char* value = std::getenv("DD_CPU_BUDGET");
+    return value != nullptr && std::strcmp(value, "1") == 0;
+#endif
 }
 
 // Ein Oszillator (osc 0) hörbar, die übrigen stumm; alle Effekte umgangen.
@@ -494,6 +512,10 @@ TEST_CASE("cpu budget", "[engine][cpu]")
 #ifndef NDEBUG
     SKIP("CPU budget is only measured in Release builds");
 #else
+    // Nur auf Anforderung (build.ps1 test setzt DD_CPU_BUDGET=1): auf geteilten CI-Runnern ist die
+    // Wanduhr-Messung nicht verlässlich. Die Grenze selbst bleibt 1 s.
+    if (!cpuBudgetEnabled())
+        SKIP("CPU budget not measured: set DD_CPU_BUDGET=1 to enforce the 1 s limit");
     EngineParams p = richParams(5);
     for (auto& o : p.osc)
         o.mode = dd::OscMode::Both;
@@ -518,16 +540,20 @@ TEST_CASE("cpu budget", "[engine][cpu]")
     e.noteOn(64, 0.8f);
     std::vector<float> l(256), r(256);
     constexpr int blocks = 48000 * 10 / 256;
-    double sink = 0.0;
+    double sumSq = 0.0;
     const auto t0 = std::chrono::steady_clock::now();
     for (int b = 0; b < blocks; ++b)
     {
         e.process(l.data(), r.data(), 256, hostAt(static_cast<std::int64_t>(b) * 256));
-        sink += static_cast<double>(l[0]);
+        for (int i = 0; i < 256; ++i)
+            sumSq += static_cast<double>(l[static_cast<std::size_t>(i)]) * l[static_cast<std::size_t>(i)];
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    WARN("engine cpu: " << secs << " s for 10 s of audio (" << 100.0 * secs / 10.0 << " % of a core), sink " << sink);
-    REQUIRE(std::isfinite(sink));
+    const double outRms = std::sqrt(sumSq / (static_cast<double>(blocks) * 256.0));
+    WARN("engine cpu: " << secs << " s for 10 s of audio (" << 100.0 * secs / 10.0 << " % of a core), output rms "
+                        << db(outRms) << " dBFS");
+    REQUIRE(std::isfinite(outRms));
+    REQUIRE(outRms > 1e-3); // die Messung lief über echtes Audio, nicht über Stille
     REQUIRE(secs < 1.0);
 #endif
 }
@@ -749,4 +775,77 @@ TEST_CASE("stealing a note ducks without a click", "[engine]")
     const auto after = slice(s.l, 24011 + 2400, 19200);
     REQUIRE(std::abs(estimateFreq(after) - 523.25) < 1.0);
     REQUIRE(std::abs(db(ddtest::rms(after)) - db(amp / std::sqrt(2.0))) < 0.1);
+}
+
+namespace {
+// Größte Magnitude im Bereich +-2 Bins um f.
+double peakNear(const std::vector<double>& m, double f, std::size_t n)
+{
+    const auto b = static_cast<std::size_t>(std::lround(f * static_cast<double>(n) / kSr));
+    double p = 0.0;
+    for (std::size_t k = b - 2; k <= b + 2; ++k)
+        p = std::max(p, m[k]);
+    return p;
+}
+
+// Vier MIDI-Sinus-Oszillatoren, langer Release (die Fahne läuft noch, wenn die neue Note kommt).
+EngineParams releaseTailParams()
+{
+    EngineParams p;
+    for (auto& o : p.osc)
+    {
+        o.mode = dd::OscMode::Midi;
+        o.wave = dd::Waveform::Sine;
+        o.level = 0.5f;
+    }
+    p.env = {0.01f, 0.0f, 0.0f, 1.0f, 1.0f};
+    p.bypass = {true, true, true, true};
+    return p;
+}
+
+// Pegel genau eines Oszillators: Sinus mit Level 0,5 in der Mitte, Sustain 1.
+double oneOscDb() { return db(0.5 * std::cos(3.14159265358979 / 4.0) / std::sqrt(2.0)); }
+} // namespace
+
+TEST_CASE("retrigger in the release tail does not revive released notes", "[engine]")
+{
+    // Akkord C-E-G, alle los, nach 0,1 s (Envelope im Release, Voice-Gains noch 1) eine neue Note D.
+    Engine e;
+    e.setParams(releaseTailParams());
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{0, Event::On, 60, 0.8f},      {0, Event::On, 64, 0.8f},
+                                 {0, Event::On, 67, 0.8f},      {24000, Event::Off, 60, 0.5f},
+                                 {24000, Event::Off, 64, 0.5f}, {24000, Event::Off, 67, 0.5f},
+                                 {28800, Event::On, 62, 0.8f}};
+    constexpr std::size_t n = 16384;
+    const Stereo s = render(e, 0, 28800 + 2400 + static_cast<int>(n), 256, ev);
+    const auto win = slice(s.l, 28800 + 2400, n); // ab 50 ms nach der neuen Note
+    const auto m = ddtest::magnitudeSpectrum(win, n);
+    const double d = db(peakNear(m, 293.66, n));
+    const double c = db(peakNear(m, 261.63, n)), en = db(peakNear(m, 329.63, n)), g = db(peakNear(m, 392.0, n));
+    INFO("D " << d << " C " << c << " E " << en << " G " << g << " rms " << db(ddtest::rms(win)));
+    REQUIRE(c < d - 30.0);
+    REQUIRE(en < d - 30.0);
+    REQUIRE(g < d - 30.0);
+    // die neue Note klingt, mit dem Pegel genau eines Oszillators
+    REQUIRE(std::abs(db(ddtest::rms(win)) - oneOscDb()) < 0.5);
+}
+
+TEST_CASE("release and immediate retrigger of the same note is not doubled", "[engine]")
+{
+    // C und E gehalten, beide los, nach 50 ms E erneut: nur ein Oszillator mit E.
+    Engine e;
+    e.setParams(releaseTailParams());
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{0, Event::On, 60, 0.8f},      {0, Event::On, 64, 0.8f},
+                                 {24000, Event::Off, 60, 0.5f}, {24000, Event::Off, 64, 0.5f},
+                                 {26400, Event::On, 64, 0.8f}};
+    constexpr std::size_t n = 16384;
+    const Stereo s = render(e, 0, 26400 + 2400 + static_cast<int>(n), 256, ev);
+    const auto win = slice(s.l, 26400 + 2400, n);
+    const auto m = ddtest::magnitudeSpectrum(win, n);
+    const double en = db(peakNear(m, 329.63, n)), c = db(peakNear(m, 261.63, n));
+    INFO("E " << en << " C " << c << " rms " << db(ddtest::rms(win)) << " one osc " << oneOscDb());
+    REQUIRE(c < en - 30.0);
+    REQUIRE(std::abs(db(ddtest::rms(win)) - oneOscDb()) < 0.5);
 }
