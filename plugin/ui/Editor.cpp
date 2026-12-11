@@ -44,6 +44,8 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
     addAndMakeVisible(cpuMeter_);
 
     addAndMakeVisible(editContent_);
+    editView_ = std::make_unique<EditView>(processor);
+    editContent_.addAndMakeVisible(*editView_);
     addChildComponent(performanceContent_);
 
     setResizable(true, true);
@@ -53,6 +55,7 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
 }
 
 Editor::~Editor() {
+    editView_.reset();
     cpuMeter_.setSource({});  // stops the timer and drops the processor reference
     setLookAndFeel(nullptr);
 }
@@ -97,6 +100,7 @@ void Editor::resized() {
     content.reduce(margin, margin);
     editContent_.setBounds(content);
     performanceContent_.setBounds(content);
+    editView_->setBounds(editContent_.getLocalBounds());
 }
 
 }  // namespace dd::ui
