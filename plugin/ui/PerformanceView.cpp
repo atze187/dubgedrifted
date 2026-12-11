@@ -3,6 +3,7 @@
 #include <cmath>
 #include "plugin/ui/FxList.h"
 #include "plugin/ui/PanelLook.h"
+#include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
 
@@ -13,6 +14,7 @@ constexpr int kTitleH = 16;
 constexpr int kSectionGap = 8;
 constexpr int kReadH = 30;          // scope readouts at scale 1, same as VectorScope::readoutHeight()
 constexpr int kScopeReadFrames = 4096;
+constexpr int kEmptyTicksToClear = 5;
 
 struct SliderSpec
 {
@@ -32,7 +34,7 @@ int meterIndex(Source s)
 }
 } // namespace
 
-PerformanceView::PerformanceView(DubgedriftedProcessor& processor) : processor_(processor)
+PerformanceView::PerformanceView(DubgedriftedProcessor& processor) : processor_(processor), strip_(processor.parameters())
 {
     readL_.assign(static_cast<std::size_t>(processor.scopeBuffer().capacity()), 0.0f);
     readR_.assign(readL_.size(), 0.0f);
@@ -119,6 +121,11 @@ void PerformanceView::tick(double dt)
 
     // 1. audio -> UI: everything that arrived since the last tick
     const int n = processor_.scopeBuffer().read(readL_.data(), readR_.data(), static_cast<int>(readL_.size()));
+    // No frames (host stopped or bypassed): after a few empty ticks the history is cleared so the display decays
+    // to silence instead of freezing on the last block.
+    emptyTicks_ = n > 0 ? 0 : emptyTicks_ + 1;
+    if (emptyTicks_ >= kEmptyTicksToClear)
+        histCount_ = 0;
     if (n > 0)
     {
         const int keep = std::min(n, SpectrumView::kFftSize);
@@ -144,10 +151,9 @@ void PerformanceView::tick(double dt)
     std::array<bool, ModStrip::kNumTiles> active{};
     for (std::size_t i = 0; i < state.slots.size(); ++i)
     {
-        const ModSlot& m = state.slots[i];
-        if (!m.on || !state.groupOn[i / kSlotsPerGroup] || m.source == Source::None || static_cast<int>(m.target) < 0
-            || static_cast<int>(m.target) >= static_cast<int>(Target::Count))
+        if (!isLiveSlot(state, i))
             continue;
+        const ModSlot& m = state.slots[i];
         for (const Source s : {m.source, m.amountMod})
             if (const int k = meterIndex(s); k >= 0)
                 active[static_cast<std::size_t>(k)] = true;

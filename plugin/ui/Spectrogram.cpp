@@ -8,7 +8,7 @@ namespace dd::ui {
 namespace {
 // Steps 1..6: dark blue -> blue -> light blue -> dim amber -> amber -> red
 const juce::Colour kStepColour[Spectrogram::kSteps + 1] = {
-    juce::Colour(0xff1b2026), juce::Colour(0xff1c3550), juce::Colour(0xff25598a), juce::Colour(0xff5aa9e6),
+    kCellOff, juce::Colour(0xff1c3550), juce::Colour(0xff25598a), juce::Colour(0xff5aa9e6),
     juce::Colour(0xffb08a46), juce::Colour(0xffffb347), juce::Colour(0xffe0816a)};
 } // namespace
 
@@ -60,11 +60,8 @@ int Spectrogram::cellStep(int col, int row) const
 
 void Spectrogram::setCellScale(float scale)
 {
-    if (std::isfinite(scale) && scale > 0.1f && scale != grid_.scale)
-    {
-        grid_.scale = scale;
+    if (grid_.setScale(scale))
         repaint();
-    }
 }
 
 void Spectrogram::paint(juce::Graphics& g)

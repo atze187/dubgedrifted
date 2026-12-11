@@ -10,6 +10,9 @@ namespace dd::ui {
 constexpr int kCellPitch = 5;
 constexpr int kCellSize = 4;
 
+// Colour of an unlit cell in all three graphs: slightly lighter than the panel.
+inline const juce::Colour kCellOff{0xff1e2228};
+
 struct CellGrid
 {
     int cols = 0, rows = 0;
@@ -23,6 +26,14 @@ struct CellGrid
         const auto y0 = juce::roundToInt(static_cast<float>(cy * kCellPitch) * scale);
         const auto w = std::max(1, juce::roundToInt(static_cast<float>(kCellSize) * scale));
         return {x0, y0, w, w};
+    }
+    // Sets the scale (ignores non-finite or tiny values); true if it changed.
+    bool setScale(float s)
+    {
+        if (!std::isfinite(s) || s <= 0.1f || s == scale)
+            return false;
+        scale = s;
+        return true;
     }
     int width() const { return cols > 0 ? cellRect(cols - 1, 0).getRight() : 0; }
     int height() const { return rows > 0 ? cellRect(0, rows - 1).getBottom() : 0; }

@@ -83,6 +83,7 @@ private:
     std::vector<float> readL_, readR_;
     std::array<float, SpectrumView::kFftSize> histL_{}, histR_{};
     int histCount_ = 0;
+    int emptyTicks_ = 0;
     std::array<juce::Rectangle<int>, 3> groupBounds_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PerformanceView)

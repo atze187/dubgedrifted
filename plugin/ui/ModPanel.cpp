@@ -1,6 +1,6 @@
 #include "plugin/ui/ModPanel.h"
 #include <cmath>
-#include "engine/Sync.h"
+#include "plugin/ui/SourceScope.h"
 #include "plugin/ui/PanelLook.h"
 
 namespace dd::ui {
@@ -8,23 +8,9 @@ namespace dd::ui {
 namespace {
 constexpr int kTabH = 20;
 constexpr int kRowH = 30;
-constexpr float kPi = 3.14159265f;
 
 const char* const kTabNames[ModPanel::kNumTabs] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "DRIFT", "RANDOM", "ENV"};
 
-// One period of the LFO shapes (index of dd.lfoN.shape) for the position dot.
-float lfoCurve(int shape, float ph)
-{
-    switch (shape)
-    {
-        case 0: return std::sin(2.0f * kPi * ph);
-        case 1: return ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
-        case 2: return 2.0f * ph - 1.0f;
-        case 3: return 1.0f - 2.0f * ph;
-        case 4: return ph < 0.5f ? 1.0f : -1.0f;
-        default: return std::sin(2.0f * kPi * ph);
-    }
-}
 } // namespace
 
 template <class T, class... Args>
@@ -161,41 +147,8 @@ void ModPanel::setTab(Tab t)
 
 void ModPanel::feed(const Engine::Meter& m, double dt)
 {
-    for (int i = 0; i < 4; ++i)
-    {
-        auto& s = lfoScope(i);
-        const juce::String id = "dd.lfo" + juce::String(i + 1) + ".";
-        s.push(m.lfo[i]);
-        double period = 0.0;
-        if (value(id + "sync") >= 0.5f)
-            period = syncSeconds(SyncDivision{juce::roundToInt(value(id + "division"))}, kAssumedBpm);
-        else if (value(id + "rate") > 0.0f)
-            period = 1.0 / static_cast<double>(value(id + "rate"));
-        s.setPeriodSeconds(period);
-        const int shape = juce::roundToInt(value(id + "shape"));
-        if (shape <= 4)
-            s.setCurve([shape](float ph) { return lfoCurve(shape, ph); });
-        else
-            s.setCurve({}); // Random, S&H: keine feste Kurve, der Punkt sitzt auf dem letzten Wert
-        s.advance(dt);
-        driftScope(i).push(m.drift[i]);
-        const auto dr = value("dd.drift" + juce::String(i + 1) + ".rate");
-        driftScope(i).setPeriodSeconds(dr > 0.0f ? 1.0 / static_cast<double>(dr) : 0.0);
-        driftScope(i).advance(dt);
-    }
-    for (int i = 0; i < 2; ++i)
-    {
-        const juce::String id = "dd.random" + juce::String(i + 1) + ".";
-        randomScope(i).push(m.random[i]);
-        double period = 0.0;
-        if (value(id + "sync") >= 0.5f)
-            period = syncSeconds(SyncDivision{juce::roundToInt(value(id + "division"))}, kAssumedBpm);
-        else if (value(id + "rate") > 0.0f)
-            period = 1.0 / static_cast<double>(value(id + "rate"));
-        randomScope(i).setPeriodSeconds(period);
-        randomScope(i).advance(dt);
-    }
-    envScope().push(m.envelope);
+    for (int i = 0; i < 11; ++i)
+        feedSourceScope(scopes_[static_cast<std::size_t>(i)], i, m, apvts_, dt);
 }
 
 void ModPanel::paint(juce::Graphics& g)

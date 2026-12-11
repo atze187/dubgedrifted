@@ -66,11 +66,8 @@ float VectorScope::levelDb(int channel) const { return toDb(peak_[static_cast<st
 
 void VectorScope::setCellScale(float scale)
 {
-    if (std::isfinite(scale) && scale > 0.1f && scale != grid_.scale)
-    {
-        grid_.scale = scale;
+    if (grid_.setScale(scale))
         repaint();
-    }
 }
 
 int VectorScope::readoutHeight() const { return juce::roundToInt(30.0f * grid_.scale); }
@@ -78,7 +75,7 @@ int VectorScope::readoutHeight() const { return juce::roundToInt(30.0f * grid_.s
 void VectorScope::paint(juce::Graphics& g)
 {
     g.fillAll(panel::kLcd);
-    const auto off = panel::kStrip.brighter(0.06f);
+    const auto off = kCellOff;
     const auto axis = panel::kEdge;
     constexpr int mid = kCells / 2; // x = 0 / y = 0 fall into this cell
     for (int cy = 0; cy < kCells; ++cy)

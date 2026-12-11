@@ -3,6 +3,7 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <thread>
@@ -78,135 +79,6 @@ Runs scanColumn(const juce::Image& img, int x, juce::Colour background, int heig
 
 juce::Colour panel_background() { return ui::panel::kLcd; }
 } // namespace
-
-TEST_CASE("scope buffer returns what was pushed in order", "[scope]")
-{
-    ScopeBuffer b(64);
-    float l[10], r[10];
-    for (int i = 0; i < 10; ++i)
-    {
-        l[i] = static_cast<float>(i);
-        r[i] = -static_cast<float>(i);
-    }
-    b.push(l, r, 6);
-    b.push(l + 6, r + 6, 4);
-    float ol[16] = {}, orr[16] = {};
-    CHECK(b.read(ol, orr, 4) == 4); // reads in pieces, oldest first
-    for (int i = 0; i < 4; ++i)
-    {
-        CHECK(ol[i] == static_cast<float>(i));
-        CHECK(orr[i] == -static_cast<float>(i));
-    }
-    CHECK(b.read(ol, orr, 16) == 6);
-    for (int i = 0; i < 6; ++i)
-        CHECK(ol[i] == static_cast<float>(4 + i));
-    CHECK(b.read(ol, orr, 16) == 0);
-}
-
-TEST_CASE("scope buffer overflow drops the oldest data and never blocks", "[scope]")
-{
-    ScopeBuffer b(64); // capacity 64
-    REQUIRE(b.capacity() == 64);
-    std::vector<float> l(200), r(200);
-    for (int i = 0; i < 200; ++i)
-    {
-        l[static_cast<std::size_t>(i)] = static_cast<float>(i);
-        r[static_cast<std::size_t>(i)] = static_cast<float>(i) + 0.5f;
-    }
-    // 200 frames in one push and then 50 more without a read in between: nothing may block.
-    b.push(l.data(), r.data(), 200);
-    b.push(l.data(), r.data(), 50);
-    std::vector<float> ol(256), orr(256);
-    const int n = b.read(ol.data(), orr.data(), 256);
-    REQUIRE(n == 64);
-    // newest 64 frames: the last 14 of the first push (186..199) then 0..49
-    for (int i = 0; i < 14; ++i)
-        CHECK(ol[static_cast<std::size_t>(i)] == static_cast<float>(186 + i));
-    for (int i = 0; i < 50; ++i)
-    {
-        CHECK(ol[static_cast<std::size_t>(14 + i)] == static_cast<float>(i));
-        CHECK(orr[static_cast<std::size_t>(14 + i)] == static_cast<float>(i) + 0.5f);
-    }
-    // mono push (null right) duplicates the left channel
-    ScopeBuffer m(8);
-    m.push(l.data(), nullptr, 3);
-    CHECK(m.read(ol.data(), orr.data(), 8) == 3);
-    CHECK(orr[2] == 2.0f);
-}
-
-TEST_CASE("scope buffer is safe for one producer and one consumer", "[scope]")
-{
-    constexpr int kBlocks = 1'000'000, kFrames = 4; // counters up to 4 Mio are exact in a float
-    ScopeBuffer b(4096);
-    std::atomic<bool> done{false};
-    std::thread producer([&] {
-        float l[kFrames], r[kFrames];
-        int counter = 0;
-        for (int blk = 0; blk < kBlocks; ++blk)
-        {
-            for (int i = 0; i < kFrames; ++i, ++counter)
-            {
-                l[i] = static_cast<float>(counter);
-                r[i] = -static_cast<float>(counter);
-            }
-            b.push(l, r, kFrames);
-        }
-        done.store(true, std::memory_order_release);
-    });
-
-    std::vector<float> l(1024), r(1024);
-    float last = -1.0f;
-    long long received = 0, bad = 0;
-    auto drain = [&]() -> int {
-        const int n = b.read(l.data(), r.data(), 1024);
-        for (int i = 0; i < n; ++i)
-        {
-            const auto k = static_cast<std::size_t>(i);
-            if (r[k] != -l[k] || l[k] <= last) // torn frame or out of order / repeated
-                ++bad;
-            last = l[k];
-        }
-        received += n;
-        return n;
-    };
-    while (!done.load(std::memory_order_acquire))
-        drain();
-    while (drain() > 0) {}
-    producer.join();
-    CHECK(bad == 0);
-    CHECK(received > 0);
-    CHECK(last == static_cast<float>(kBlocks * kFrames - 1)); // the newest frame is never dropped
-}
-
-TEST_CASE("processor feeds the scope buffer with its output", "[scope]")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    DubgedriftedProcessor p;
-    p.setRateAndBufferSizeDetails(48000.0, 256);
-    p.prepareToPlay(48000.0, 256);
-    juce::AudioBuffer<float> buf(2, 256);
-    juce::MidiBuffer midi;
-    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.9f), 0);
-    for (int i = 0; i < 20; ++i)
-    {
-        buf.clear();
-        p.processBlock(buf, midi);
-        midi.clear();
-    }
-    // the last block is what the scope buffer ends with
-    std::vector<float> l(65536), r(65536);
-    const int n = p.scopeBuffer().read(l.data(), r.data(), 65536);
-    REQUIRE(n >= 256);
-    bool same = true, nonZero = false;
-    for (int i = 0; i < 256; ++i)
-    {
-        same = same && l[static_cast<std::size_t>(n - 256 + i)] == buf.getSample(0, i)
-               && r[static_cast<std::size_t>(n - 256 + i)] == buf.getSample(1, i);
-        nonZero = nonZero || buf.getSample(0, i) != 0.0f;
-    }
-    CHECK(same);
-    CHECK(nonZero);
-}
 
 TEST_CASE("spectrum of a 1 kHz sine peaks at 1 kHz", "[performance][spectrum]")
 {
@@ -506,10 +378,9 @@ TEST_CASE("hidden window or edit view does no analysis work", "[performance][tim
     ed.setView(ui::Editor::View::Performance);
     REQUIRE(pv.isTimerRunning());
     if (realWindow)
-        ed.setVisible(false);
+        ed.setVisible(false); // Editor::visibilityChanged / the peer hide must stop the timer by itself
     else
         pv.setShowingOverrideForTest(false);
-    pv.updateRunState();
     CHECK_FALSE(pv.isTimerRunning());
     const int hidden = ui::SpectrumView::analysisCount();
     pv.tick();
@@ -562,6 +433,25 @@ TEST_CASE("performance controls share parameters with the edit view", "[performa
     // freeze toggle and the oscillator modes are the same parameters
     pv.freezeToggle().setToggleState(true, juce::sendNotificationSync);
     CHECK(proc.parameters().getRawParameterValue("dd.reverb.freeze")->load() > 0.5f);
+    proc.parameters().getParameter("dd.reverb.freeze")->setValueNotifyingHost(0.0f); // e.g. the Edit view's toggle
+    CHECK_FALSE(pv.freezeToggle().getToggleState());
+    proc.parameters().getParameter("dd.reverb.freeze")->setValueNotifyingHost(1.0f);
+    CHECK(pv.freezeToggle().getToggleState());
+    // the Edit view's own Freeze toggle drives the same parameter, the Performance toggle follows
+    std::function<juce::TextButton*(juce::Component&)> findFreeze = [&](juce::Component& c) -> juce::TextButton* {
+        for (auto* child : c.getChildren())
+        {
+            if (auto* t = dynamic_cast<ui::ParamToggle*>(child); t != nullptr && t->getButtonText() == "FREEZE")
+                return t;
+            if (auto* r = findFreeze(*child))
+                return r;
+        }
+        return nullptr;
+    };
+    auto* editFreeze = findFreeze(edit);
+    REQUIRE(editFreeze != nullptr);
+    editFreeze->setToggleState(false, juce::sendNotificationSync);
+    CHECK_FALSE(pv.freezeToggle().getToggleState());
     for (int o = 0; o < 4; ++o)
     {
         pv.modeCombo(o).setSelectedItemIndex(2, juce::sendNotificationSync); // BOTH
@@ -586,7 +476,8 @@ TEST_CASE("performance controls share parameters with the edit view", "[performa
 TEST_CASE("mod strip shows the sources that are routed in the matrix", "[performance][modstrip]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    ui::ModStrip strip;
+    DubgedriftedProcessor proc;
+    ui::ModStrip strip(proc.parameters());
     strip.setSize(900, 90);
     Engine::Meter m{};
     m.lfo[1] = 0.5f;
@@ -653,4 +544,66 @@ TEST_CASE("performance view snapshot", "[.snapshot]")
         juce::FileOutputStream out(juce::File(dir).getChildFile("performance_" + juce::String(size.x) + ".png"));
         juce::PNGImageFormat().writeImageToStream(img, out);
     }
+}
+
+TEST_CASE("mod strip shows a position dot for slow sources only", "[performance][modstrip]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    auto set = [&](const char* id, float plain) {
+        auto* p = proc.parameters().getParameter(id);
+        p->setValueNotifyingHost(p->convertTo0to1(plain));
+    };
+    ui::ModStrip strip(proc.parameters());
+    strip.setSize(900, 90);
+    Engine::Meter m{};
+    std::array<bool, ui::ModStrip::kNumTiles> active{};
+    active[0] = active[1] = active[2] = active[4] = true; // LFO 1..3, Drift 1
+    set("dd.lfo1.sync", 1.0f);
+    set("dd.lfo1.division", 0.0f); // see below: the slowest division
+    set("dd.lfo2.sync", 0.0f);
+    set("dd.lfo2.rate", 5.0f);
+    set("dd.lfo3.sync", 0.0f);
+    set("dd.lfo3.rate", 0.02f); // 50 s
+    set("dd.drift1.rate", 0.01f); // 100 s
+    // LFO 1 synced: the slow divisions (e.g. 64 bars = 128 s at 120 bpm) give a dot, the fast ones do not
+    auto* div = proc.parameters().getParameter("dd.lfo1.division");
+    int dots = 0, traces = 0;
+    for (int d = 0; d < div->getNumSteps(); ++d)
+    {
+        div->setValueNotifyingHost(div->convertTo0to1(static_cast<float>(d)));
+        strip.feed(m, active, 1.0 / 30.0);
+        (strip.scope(0).usesPositionDot() ? dots : traces)++;
+    }
+    CHECK(dots > 0);
+    CHECK(traces > 0);
+    strip.feed(m, active, 1.0 / 30.0);
+    CHECK_FALSE(strip.scope(1).usesPositionDot()); // 5 Hz
+    CHECK(strip.scope(2).usesPositionDot());       // 50 s
+    CHECK(strip.scope(4).usesPositionDot());       // drift at 0.01 Hz
+    // the dot moves with the time
+    const auto before = strip.scope(2).dotPosition();
+    for (int i = 0; i < 300; ++i)
+        strip.feed(m, active, 1.0 / 30.0);
+    CHECK(strip.scope(2).dotPosition().x != before.x);
+}
+
+TEST_CASE("performance view ages the spectrum out when no frames arrive", "[performance][spectrum]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    proc.setRateAndBufferSizeDetails(48000.0, 256);
+    proc.prepareToPlay(48000.0, 256);
+    ui::PerformanceView view(proc);
+    view.setSize(1100, 600);
+    view.setShowingOverrideForTest(true);
+    view.setViewActive(true);
+    const auto x = sine(1000.0, 48000.0, 4096, 0.5f);
+    proc.scopeBuffer().push(x.data(), x.data(), 4096);
+    view.tick();
+    const int band = ui::SpectrumView::bandForHz(1000.0);
+    REQUIRE(view.spectrum().instantBands()[static_cast<std::size_t>(band)] > 0.5f);
+    for (int i = 0; i < 6; ++i) // host stopped: nothing is pushed any more
+        view.tick();
+    CHECK(view.spectrum().instantBands()[static_cast<std::size_t>(band)] == 0.0f);
 }

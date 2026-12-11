@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "plugin/ui/PanelLook.h"
+#include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
 
@@ -10,20 +11,9 @@ constexpr int kMaxTileW = 150;
 constexpr int kGap = 4;
 constexpr int kCaptionH = 14;
 constexpr int kValueW = 44;
-
-float sourceValue(const Engine::Meter& m, int i)
-{
-    if (i < 4)
-        return m.lfo[i];
-    if (i < 8)
-        return m.drift[i - 4];
-    if (i < 10)
-        return m.random[i - 8];
-    return m.envelope;
-}
 } // namespace
 
-ModStrip::ModStrip()
+ModStrip::ModStrip(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts)
 {
     for (auto& s : scopes_)
         addChildComponent(s);
@@ -50,7 +40,7 @@ juce::String ModStrip::valueText(int i) const
     return (v >= 0.0f ? "+" : "") + juce::String(v, 2);
 }
 
-void ModStrip::feed(const Engine::Meter& meter, const std::array<bool, kNumTiles>& active, double)
+void ModStrip::feed(const Engine::Meter& meter, const std::array<bool, kNumTiles>& active, double dt)
 {
     const bool changed = active != active_;
     active_ = active;
@@ -59,9 +49,9 @@ void ModStrip::feed(const Engine::Meter& meter, const std::array<bool, kNumTiles
         const auto k = static_cast<std::size_t>(i);
         if (!active_[k])
             continue;
-        const float v = sourceValue(meter, i);
+        const float v = meterSourceValue(meter, i);
         value_[k] = std::isfinite(v) ? std::clamp(v, -1.0f, 1.0f) : value_[k];
-        scopes_[k].push(value_[k]);
+        feedSourceScope(scopes_[k], i, meter, apvts_, dt);
     }
     if (changed)
         layoutTiles();

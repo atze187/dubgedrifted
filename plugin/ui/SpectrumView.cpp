@@ -130,17 +130,14 @@ int SpectrumView::peakSegment(int band) const
 
 void SpectrumView::setCellScale(float scale)
 {
-    if (std::isfinite(scale) && scale > 0.1f && scale != grid_.scale)
-    {
-        grid_.scale = scale;
+    if (grid_.setScale(scale))
         repaint();
-    }
 }
 
 void SpectrumView::paint(juce::Graphics& g)
 {
     g.fillAll(panel::kLcd);
-    const auto off = panel::kStrip.brighter(0.06f);
+    const auto off = kCellOff;
     for (int b = 0; b < kBands; ++b)
     {
         const int lit = litSegments(b), peak = peakSegment(b);

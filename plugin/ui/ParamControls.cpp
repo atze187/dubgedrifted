@@ -4,6 +4,7 @@
 #include <cmath>
 #include "plugin/TargetParams.h"
 #include "plugin/ui/PanelLook.h"
+#include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
 
@@ -55,12 +56,8 @@ void feedModulationStripes(juce::Component& root, const PluginState& s, const En
 {
     std::array<bool, static_cast<std::size_t>(Target::Count)> routed{};
     for (std::size_t i = 0; i < s.slots.size(); ++i)
-    {
-        const ModSlot& m = s.slots[i];
-        if (m.on && s.groupOn[i / kSlotsPerGroup] && m.source != Source::None && static_cast<int>(m.target) >= 0
-            && static_cast<int>(m.target) < static_cast<int>(Target::Count))
-            routed[static_cast<std::size_t>(m.target)] = true;
-    }
+        if (isLiveSlot(s, i))
+            routed[static_cast<std::size_t>(s.slots[i].target)] = true;
     forEachParamSlider(root, [&](ParamSlider& ps) {
         if (const auto t = ps.modTarget())
             ps.setModulation(routed[static_cast<std::size_t>(*t)], meter.targetMod[static_cast<std::size_t>(*t)]);

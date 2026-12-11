@@ -65,6 +65,8 @@ target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/Spectrogram.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/VectorScope.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/VectorScope.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SourceScope.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SourceScope.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModStrip.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModStrip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/PerformanceView.h

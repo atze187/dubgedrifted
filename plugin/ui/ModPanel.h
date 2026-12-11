@@ -7,6 +7,7 @@
 #include "engine/Engine.h"
 #include "plugin/ui/ModScope.h"
 #include "plugin/ui/ParamControls.h"
+#include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
 
@@ -22,7 +23,7 @@ class ModPanel final : public juce::Component
 public:
     enum class Tab { Lfo1, Lfo2, Lfo3, Lfo4, Drift, Random, Env };
     static constexpr int kNumTabs = 7;
-    static constexpr double kAssumedBpm = 120.0;
+    static constexpr double kAssumedBpm = ui::kAssumedBpm;
 
     explicit ModPanel(juce::AudioProcessorValueTreeState& apvts);
 

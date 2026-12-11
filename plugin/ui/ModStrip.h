@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <array>
+#include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "engine/Engine.h"
 #include "plugin/ui/ModScope.h"
@@ -16,9 +18,10 @@ class ModStrip final : public juce::Component
 public:
     static constexpr int kNumTiles = 11;
 
-    ModStrip();
+    explicit ModStrip(juce::AudioProcessorValueTreeState& apvts);
 
     // active[i]: tile i has a live routing. Only active tiles get new curve points.
+    // Slow sources (period over ModScope::kDotPeriodSeconds) show a position dot instead of a trace.
     void feed(const Engine::Meter& meter, const std::array<bool, kNumTiles>& active, double dtSeconds);
 
     int activeCount() const;
@@ -33,6 +36,7 @@ public:
 private:
     void layoutTiles();
 
+    juce::AudioProcessorValueTreeState& apvts_;
     std::array<ModScope, kNumTiles> scopes_;
     std::array<bool, kNumTiles> active_{};
     std::array<float, kNumTiles> value_{};
