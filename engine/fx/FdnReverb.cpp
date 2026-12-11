@@ -101,11 +101,12 @@ void FdnReverb::process(float* l, float* r, int n)
     for (int i = 0; i < n; ++i)
     {
         advanceRamp();
+        // Normierung am Tank-Eingang: eine Decay- oder Size-Änderung betrifft nur neu eingespeistes
+        // Material, die klingende Fahne springt nicht. mix ist die einzige Verstärkung am Ausgang.
         float wl = 0.0f, wr = 0.0f;
-        tank_.process(l[i], r[i], cur_.decayK, cur_.dampA, kDiffusion, wl, wr);
-        const float g = cur_.wet * cur_.mix;
-        l[i] = wl * g;
-        r[i] = wr * g;
+        tank_.process(l[i] * cur_.wet, r[i] * cur_.wet, cur_.decayK, cur_.dampA, kDiffusion, wl, wr);
+        l[i] = wl * cur_.mix;
+        r[i] = wr * cur_.mix;
     }
 }
 

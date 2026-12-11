@@ -413,6 +413,46 @@ TEST_CASE("reverb and space block parameter changes on the 16 grid are chunk ind
     }
 }
 
+TEST_CASE("reverb tail level does not jump when decay or size changes")
+{
+    // Fahne aufbauen (Rauschstoss, decay 3 s, size 0,5), dann zu festem Zeitpunkt umschalten:
+    // Fall 0 decay 3 -> 20 s (1 dB), Fall 1 size 0,5 -> 1,0 (3 dB, Linien gleiten).
+    for (int kind = 0; kind < 2; ++kind)
+    {
+        dd::FdnReverb rv;
+        rv.prepare(kSr, 6u);
+        rv.setParams(0.5f, 3.0f, 0.3f, 1.0f);
+        const int burst = 48000;
+        const int pre = burst + 9600; // 0,2 s Stille nach dem Stoss
+        const int win = 240;          // 5 ms
+        const int n = pre + win;
+        std::vector<float> l(n, 0.0f), r(n, 0.0f);
+        uint32_t s = 19;
+        for (int i = 0; i < burst; ++i)
+        {
+            l[i] = 0.5f * noise(s);
+            r[i] = 0.5f * noise(s);
+        }
+        rv.process(l.data(), r.data(), pre);
+        if (kind == 0)
+            rv.setParams(0.5f, 20.0f, 0.3f, 1.0f);
+        else
+            rv.setParams(1.0f, 3.0f, 0.3f, 1.0f);
+        rv.process(l.data() + pre, r.data() + pre, win);
+        auto stereoRms = [&](int from) {
+            double acc = 0.0;
+            for (int i = from; i < from + win; ++i)
+                acc += 0.5 * (static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i]);
+            return std::sqrt(acc / win);
+        };
+        const double before = stereoRms(pre - win);
+        const double after = stereoRms(pre);
+        INFO("kind " << kind << " jump dB " << toDb(after / before));
+        REQUIRE(before > 0.01);
+        CHECK(std::fabs(toDb(after / before)) < (kind == 0 ? 1.0 : 3.0));
+    }
+}
+
 TEST_CASE("reverb non-finite parameters keep the previous values")
 {
     auto run = [](bool injectNan) {
