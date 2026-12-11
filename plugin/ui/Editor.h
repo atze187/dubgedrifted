@@ -5,6 +5,7 @@
 #include "plugin/ui/CpuMeter.h"
 #include "plugin/ui/EditView.h"
 #include "plugin/ui/PanelLook.h"
+#include "plugin/ui/PerformanceView.h"
 
 namespace dd::ui {
 
@@ -30,11 +31,14 @@ public:
 
     void paint(juce::Graphics& g) override;
     void resized() override;
+    void visibilityChanged() override;
+    void parentHierarchyChanged() override;
 
     // Containers that later tasks fill, and the header parts.
     juce::Component& editContent() { return editContent_; }
     EditView& editView() { return *editView_; }
     juce::Component& performanceContent() { return performanceContent_; }
+    PerformanceView& performanceView() { return *performanceView_; }
     juce::Component& presetBarSlot() { return presetBarSlot_; }
     CpuMeter& cpuMeter() { return cpuMeter_; }
     juce::TextButton& viewButton(View v) { return v == View::Edit ? editButton_ : performanceButton_; }
@@ -54,6 +58,7 @@ private:
     juce::Component editContent_;
     std::unique_ptr<EditView> editView_;
     juce::Component performanceContent_;
+    std::unique_ptr<PerformanceView> performanceView_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Editor)
 };

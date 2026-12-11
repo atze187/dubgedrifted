@@ -47,6 +47,8 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
     editView_ = std::make_unique<EditView>(processor);
     editContent_.addAndMakeVisible(*editView_);
     addChildComponent(performanceContent_);
+    performanceView_ = std::make_unique<PerformanceView>(processor);
+    performanceContent_.addAndMakeVisible(*performanceView_);
 
     setResizable(true, true);
     setResizeLimits(kMinWidth, kMinHeight, kMaxWidth, kMaxHeight);
@@ -55,6 +57,7 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
 }
 
 Editor::~Editor() {
+    performanceView_.reset(); // stops its timer
     editView_.reset();
     cpuMeter_.setSource({});  // stops the timer and drops the processor reference
     setLookAndFeel(nullptr);
@@ -66,7 +69,12 @@ void Editor::setView(View v) {
     performanceContent_.setVisible(v == View::Performance);
     editButton_.setToggleState(v == View::Edit, juce::dontSendNotification);
     performanceButton_.setToggleState(v == View::Performance, juce::dontSendNotification);
+    performanceView_->setViewActive(v == View::Performance);
 }
+
+void Editor::visibilityChanged() { performanceView_->updateRunState(); }
+
+void Editor::parentHierarchyChanged() { performanceView_->updateRunState(); }
 
 void Editor::paint(juce::Graphics& g) {
     g.fillAll(panel::kWindow);
@@ -101,6 +109,7 @@ void Editor::resized() {
     editContent_.setBounds(content);
     performanceContent_.setBounds(content);
     editView_->setBounds(editContent_.getLocalBounds());
+    performanceView_->setBounds(performanceContent_.getLocalBounds());
 }
 
 }  // namespace dd::ui

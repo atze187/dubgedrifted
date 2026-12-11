@@ -58,6 +58,17 @@ target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/SlotRow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/CellGrid.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SpectrumView.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/SpectrumView.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/Spectrogram.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/Spectrogram.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/VectorScope.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/VectorScope.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModStrip.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModStrip.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/PerformanceView.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/PerformanceView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/EditView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/EditView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.h
@@ -68,6 +79,7 @@ target_link_libraries(dd_plugin_ui INTERFACE
     dd_plugin_shared
     juce::juce_audio_utils
     juce::juce_audio_processors
+    juce::juce_dsp
     juce::juce_gui_basics)
 
 juce_add_plugin(Dubgedrifted
@@ -96,6 +108,7 @@ target_link_libraries(Dubgedrifted PRIVATE
     dd_plugin_ui
     juce::juce_audio_utils
     juce::juce_audio_processors
+    juce::juce_dsp
     juce::juce_gui_basics
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)

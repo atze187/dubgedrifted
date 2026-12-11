@@ -35,24 +35,6 @@ void EditView::syncFromState() { syncFromState(processor_.getPluginState()); }
 
 void EditView::syncFromState(const PluginState& s) { fxList_.setContext(s.order, selected_, s.bypass); }
 
-// A slider shows its stripe while a live slot (switched on, group on, source and destination set) routes
-// to its target; the engine meter then holds the modulated value.
-void EditView::feedStripes(const PluginState& s, const Engine::Meter& meter)
-{
-    std::array<bool, static_cast<std::size_t>(Target::Count)> routed{};
-    for (std::size_t i = 0; i < s.slots.size(); ++i)
-    {
-        const ModSlot& m = s.slots[i];
-        if (m.on && s.groupOn[i / kSlotsPerGroup] && m.source != Source::None && static_cast<int>(m.target) >= 0
-            && static_cast<int>(m.target) < static_cast<int>(Target::Count))
-            routed[static_cast<std::size_t>(m.target)] = true;
-    }
-    forEachParamSlider(*this, [&](ParamSlider& ps) {
-        if (const auto t = ps.modTarget())
-            ps.setModulation(routed[static_cast<std::size_t>(*t)], meter.targetMod[static_cast<std::size_t>(*t)]);
-    });
-}
-
 void EditView::tick()
 {
     const auto meter = processor_.meterSnapshot();
@@ -61,7 +43,7 @@ void EditView::tick()
         osc_.setPlayedNote(i, meter.playedNote[i] > 0 ? meter.playedNote[i] : -1);
     const auto state = processor_.getPluginState();
     syncFromState(state);
-    feedStripes(state, meter);
+    feedModulationStripes(*this, state, meter);
     matrix_.refresh();
 }
 

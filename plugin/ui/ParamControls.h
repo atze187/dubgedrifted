@@ -5,7 +5,9 @@
 #include <vector>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "engine/Engine.h"
 #include "engine/ModIds.h"
+#include "plugin/PluginState.h"
 
 namespace dd::ui {
 
@@ -49,6 +51,11 @@ private:
 
 // Calls fn for every ParamSlider below root (any depth, hidden pages included).
 void forEachParamSlider(juce::Component& root, const std::function<void(ParamSlider&)>& fn);
+
+// Lights the modulated-value stripe of every ParamSlider below root whose parameter is a target of a live
+// matrix slot (switched on, group on, source and destination set); meter.targetMod holds the value. The
+// Edit and the Performance view both call this from their timers.
+void feedModulationStripes(juce::Component& root, const PluginState& state, const Engine::Meter& meter);
 
 // A toggle button bound to a bool parameter (ButtonAttachment).
 class ParamToggle final : public juce::TextButton

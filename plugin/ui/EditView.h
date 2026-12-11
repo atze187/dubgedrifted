@@ -38,7 +38,6 @@ public:
 private:
     void timerCallback() override { tick(); }
     void syncFromState(const PluginState& s);
-    void feedStripes(const PluginState& s, const Engine::Meter& meter);
 
     DubgedriftedProcessor& processor_;
     OscPanel osc_;
