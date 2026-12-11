@@ -76,12 +76,13 @@ TEST_CASE("saturator output is DC free for symmetric input")
     CHECK(std::abs(sum / cnt) < 1.0e-3);
 }
 
-TEST_CASE("saturator aliasing below -50 dB for 8 kHz sine at drive 1")
+namespace {
+// Stärkste Aliasing-Linie (dB relativ zum Grundton) einer 8-kHz-Sinusfolge bei 44,1 kHz.
+// Kohärente Frequenz (Bin 2972 von 16384), kein Leck durch das Fenster. Echte Harmonische
+// unterhalb Nyquist sind DC, 1 und 2; alles andere zählt als Aliasing.
+// naive = true: dieselbe Kennlinie ohne ADAA (Vergleichsreferenz, ohne DC-Blocker).
+double aliasDb(float amp, float drive, bool naive)
 {
-    // Kohärente Frequenz (Bin 2972 von 16384 bei 44,1 kHz = 8,0 kHz), kein Leck durch das Fenster.
-    // Pegel/Drive: ADAA erster Ordnung erreicht bei hartem Clip (Drive 1, Pegel 0,8: Quasi-Rechteck mit
-    // Harmonischen weit über Nyquist) nur etwa -14 dB (gemessen). Hier wird daher bei moderater
-    // Sättigung gemessen (Pegel 0,05, Drive 0,3, ca. -65 dB gemessen).
     constexpr double sr = 44100.0;
     constexpr std::size_t N = 16384;
     constexpr int k0 = 2972;
@@ -89,12 +90,22 @@ TEST_CASE("saturator aliasing below -50 dB for 8 kHz sine at drive 1")
     dd::Saturator s;
     s.prepare(sr);
     std::vector<float> y(N + 4096);
+    const double d = drive, g = std::pow(10.0, 1.4 * d);
+    const double t = std::clamp((d - 0.3) / 0.7, 0.0, 1.0), m = t * t * (3.0 - 2.0 * t);
     for (std::size_t i = 0; i < y.size(); ++i)
-        y[i] = s.process(0.05f * static_cast<float>(std::sin(2.0 * kPiD * f * static_cast<double>(i) / sr)), 0.3f);
+    {
+        const float x = amp * static_cast<float>(std::sin(2.0 * kPiD * f * static_cast<double>(i) / sr));
+        if (!naive)
+            y[i] = s.process(x, drive);
+        else
+        {
+            const double u = g * x + 0.1;
+            const double v = (1.0 - m) * (std::tanh(u) - std::tanh(0.1)) + m * (std::clamp(u, -1.0, 1.0) - 0.1);
+            y[i] = static_cast<float>(v * std::pow(g, -0.32));
+        }
+    }
     std::vector<float> seg(y.begin() + 4096, y.end());
     const auto mag = ddtest::magnitudeSpectrum(seg, N);
-    const double fund = mag[k0];
-    // Echte Harmonische unterhalb Nyquist: 0 (DC), 1, 2. Alles andere zählt als Aliasing.
     double worst = 0.0;
     for (std::size_t k = 0; k < mag.size(); ++k)
     {
@@ -103,8 +114,25 @@ TEST_CASE("saturator aliasing below -50 dB for 8 kHz sine at drive 1")
         if (!legit)
             worst = std::max(worst, mag[k]);
     }
-    INFO("worst alias dB rel: " << toDb(worst / fund));
-    CHECK(toDb(worst / fund) < -50.0);
+    return toDb(worst / mag[k0]);
+}
+} // namespace
+
+// Umbenannt (vorher "... at drive 1"): ADAA erster Ordnung erreicht bei hartem Clip (Drive 1, Pegel 0,8:
+// Quasi-Rechteck mit Harmonischen weit über Nyquist) nur etwa -14 dB (gemessen); Drive 1 ist damit
+// nicht abgedeckt. Gemessen wird bei moderater Sättigung.
+TEST_CASE("saturator aliasing at moderate drive stays below -50 dB and beats naive")
+{
+    const double adaaQuiet = aliasDb(0.05f, 0.3f, false);
+    CHECK(adaaQuiet < -50.0);
+
+    // Diskriminierend: im weichen/mittleren Bereich muss ADAA deutlich unter der naiven Kennlinie liegen.
+    // Gemessen (amp 0.3, drive 0.5): ADAA -25.1 dB, naiv -18.0 dB (Differenz 7.1 dB); (drive 0.4: -30.0 / -22.8).
+    // Margin 5 dB. Ein Saturator ohne ADAA fällt durch.
+    const double adaa = aliasDb(0.3f, 0.5f, false);
+    const double naive = aliasDb(0.3f, 0.5f, true);
+    INFO("adaa " << adaa << " dB, naive " << naive << " dB");
+    CHECK(adaa < naive - 5.0);
 }
 
 TEST_CASE("resonator peaks at the set frequency")
@@ -302,6 +330,39 @@ TEST_CASE("texture output does not depend on block size")
     }
     for (float v : ref)
         REQUIRE(std::isfinite(v));
+}
+
+TEST_CASE("texture output is bit-identical for 4096 samples in one call and in arbitrary chunks")
+{
+    constexpr int total = 4096;
+    uint32_t seed = 21;
+    std::vector<float> inL(total), inR(total);
+    for (int i = 0; i < total; ++i)
+    {
+        inL[i] = 0.6f * static_cast<float>(std::sin(i * 0.05)) + 0.2f * noise(seed);
+        inR[i] = 0.5f * static_cast<float>(std::sin(i * 0.031)) + 0.2f * noise(seed);
+    }
+    // Zwei setParams vor dem Prozessieren: das erste snappt, das zweite startet eine 16-Sample-Rampe,
+    // die über die Chunk-Grenzen getragen werden muss. Alle Stufen aktiv (Resonator, Crush, Sättigung).
+    auto run = [&](int chunk) {
+        dd::TextureBlock t;
+        t.prepare(48000.0);
+        t.setParams(0.2f, 300.0f, 0.5f, 12.0f, 2.0f, 0.4f, 0.5f);
+        t.setParams(0.7f, 777.7f, 0.95f, 5.5f, 9.3f, 0.9f, 0.8f);
+        std::vector<float> l = inL, r = inR;
+        for (int off = 0; off < total; off += chunk)
+            t.process(l.data() + off, r.data() + off, std::min(chunk, total - off));
+        l.insert(l.end(), r.begin(), r.end());
+        return l;
+    };
+    const auto ref = run(total);
+    for (float v : ref)
+        REQUIRE(std::isfinite(v));
+    for (int c : { 1, 7, 64, 333 })
+    {
+        const auto o = run(c);
+        CHECK(std::memcmp(ref.data(), o.data(), ref.size() * sizeof(float)) == 0);
+    }
 }
 
 TEST_CASE("texture block ignores non-finite params and reset clears state")
