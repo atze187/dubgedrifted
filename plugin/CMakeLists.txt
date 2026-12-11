@@ -4,6 +4,10 @@ add_library(dd_plugin_shared STATIC
     StateHandoff.h
     HostTransport.h HostTransport.cpp
     PluginState.h PluginState.cpp
+    presets/BankFormat.h presets/BankFormat.cpp
+    presets/BankStore.h presets/BankStore.cpp
+    presets/BankArchive.h presets/BankArchive.cpp
+    presets/PresetValues.h presets/PresetValues.cpp
     ParameterLayout.h ParameterLayout.cpp)
 target_include_directories(dd_plugin_shared PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_definitions(dd_plugin_shared PUBLIC

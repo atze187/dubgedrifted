@@ -16,6 +16,11 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/test_PluginState.cpp
     plugin/test_HostTransport.cpp
     plugin/test_Processor.cpp
+    plugin/BankTestUtil.h
+    plugin/test_BankFormat.cpp
+    plugin/test_BankStore.cpp
+    plugin/test_BankArchive.cpp
+    plugin/test_PresetValues.cpp
     plugin/test_Editor.cpp)
 target_link_libraries(dd_plugin_tests PRIVATE
     dd_plugin_shared
