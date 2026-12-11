@@ -169,6 +169,7 @@ void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     engine_.setParams(params_);
     engine_.prepare(sampleRate_, std::max(1, samplesPerBlock));
     learnSlot_ = -1;
+    bypassed_ = false;
     publishMeter();
 }
 
@@ -184,6 +185,7 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 {
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
+    bypassed_ = false;
 
     // Zuerst die Neustart-Fahne, dann der Zustand: publish() lag vor dem Setzen der Fahne.
     const bool reseed = pendingReseed_.exchange(false, std::memory_order_acq_rel);
@@ -222,6 +224,17 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     finishLearnIfDone();
     publishMeter();
+}
+
+void DubgedriftedProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    if (!bypassed_)
+    {
+        engine_.allNotesOff(); // ein Note-Off im Bypass ginge sonst verloren (hängende Note)
+        bypassed_ = true;
+    }
+    buffer.clear();
 }
 
 void DubgedriftedProcessor::renderRange(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host)

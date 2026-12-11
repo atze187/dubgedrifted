@@ -289,6 +289,55 @@ TEST_CASE("all notes off cc releases held notes", "[processor][midi]")
     CHECK(run(true) < 1e-4);
 }
 
+TEST_CASE("bypassed block with a note off does not leave a hanging note", "[processor][midi][bypass]")
+{
+    Fixture fx;
+    DubgedriftedProcessor p;
+    allOscMidi(p);
+    setParam(p.parameters(), "dd.delay.mix", 0.0f);
+    setParam(p.parameters(), "dd.reverb.mix", 0.0f);
+    p.setPlayHead(nullptr);
+    prepare(p);
+
+    Rendered before;
+    renderBlocks(p, before, 4, [](juce::MidiBuffer& m, int b) {
+        if (b == 0)
+            m.addEvent(juce::MidiMessage::noteOn(1, 60, 1.0f), 0);
+    });
+    REQUIRE(before.rms() > 0.01); // die Note klingt
+
+    // Host-Bypass: der Block mit dem Note-Off geht an processBlockBypassed
+    juce::AudioBuffer<float> buf(2, kBlock);
+    for (int b = 0; b < 3; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 1)
+            midi.addEvent(juce::MidiMessage::noteOff(1, 60, 0.5f), 100);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < kBlock; ++i)
+                buf.setSample(ch, i, 0.5f); // Müll im Puffer: der Bypass muss exakt still sein
+        p.processBlockBypassed(buf, midi);
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < kBlock; ++i)
+                REQUIRE(buf.getSample(ch, i) == 0.0f);
+    }
+
+    // wieder aktiv: nach der Release-Zeit (0,3 s) still
+    Rendered after;
+    renderBlocks(p, after, 200); // gut 2 s
+    // die Engine stand im Bypass still: das Release der freigegebenen Note klingt erst jetzt aus
+    Rendered first;
+    first.l.assign(after.l.begin(), after.l.begin() + kBlock);
+    first.r.assign(after.r.begin(), after.r.begin() + kBlock);
+    CHECK(first.rms() > 0.001);
+    CHECK(first.rms() < before.rms() * 2.0); // kein Sprung über den Pegel vor dem Bypass
+    Rendered last;
+    last.l.assign(after.l.end() - 4800, after.l.end());
+    last.r.assign(after.r.end() - 4800, after.r.end());
+    CHECK(last.allFinite());
+    CHECK(last.rms() < std::pow(10.0, -90.0 / 20.0)); // unter -90 dBFS
+}
+
 TEST_CASE("state round trip through the processor reproduces identical audio", "[processor][state]")
 {
     Fixture fx;

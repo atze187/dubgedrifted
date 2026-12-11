@@ -45,6 +45,15 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using juce::AudioProcessor::processBlock;
+    // Host-Bypass: exakte Stille, die Engine wird nicht gerendert. Der erste umgangene Block ruft
+    // Engine::allNotesOff: ein Note-Off während des Bypass erreicht die Engine nicht, ohne das hinge die
+    // Note nach dem Bypass (nur Note-Offs weiterzureichen hieße, die Engine weiterlaufen zu lassen, und
+    // Noten, die vor dem Bypass begannen, bekämen ihr Off ohnehin nicht zuverlässig). MIDI im Bypass wird
+    // sonst verworfen. Effektfahnen und Modulatoren stehen während des Bypass still und laufen danach an
+    // derselben Stelle weiter; das Release der freigegebenen Noten klingt nach dem Bypass aus.
+    // Zustandsübernahme, Neustart- und Learn-Anfragen bleiben für den nächsten processBlock liegen.
+    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    using juce::AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -125,6 +134,7 @@ private:
     std::array<int, kNumCcAssignments> ccAudio_{};
     std::uint32_t audioGeneration_ = 0;
     int learnSlot_ = -1;
+    bool bypassed_ = false; // letzter Block war ein Host-Bypass
     std::array<float, 256> scratchL_{}, scratchR_{};
 
     std::array<std::atomic<float>, kNumMeters> meter_{};
