@@ -6,7 +6,7 @@ namespace dd {
 
 constexpr int kMaxArchiveEntries = 2048;
 constexpr juce::int64 kMaxArchiveBytes = juce::int64(1024) * 1024 * 1024; // Summe der unkomprimierten Größen
-constexpr juce::int64 kMaxBankJsonBytes = juce::int64(32) * 1024 * 1024;   // bank.json allein (wird im Speicher geparst)
+constexpr juce::int64 kMaxBankJsonBytes = juce::int64(16) * 1024 * 1024;   // bank.json allein (wird im Speicher geparst)
 
 struct ArchiveLimits
 {

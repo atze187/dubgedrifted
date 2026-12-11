@@ -360,7 +360,7 @@ TEST_CASE("Archive: a zip over the entry or size limit is rejected", "[bank][arc
     {
         CHECK(kMaxArchiveEntries == 2048);
         CHECK(kMaxArchiveBytes == juce::int64(1024) * 1024 * 1024);
-        CHECK(kMaxBankJsonBytes == juce::int64(32) * 1024 * 1024);
+        CHECK(kMaxBankJsonBytes == juce::int64(16) * 1024 * 1024);
     }
     SECTION("entries")
     {

@@ -7,6 +7,7 @@
 #include <locale>
 #include <sstream>
 #include <string>
+#include <vector>
 #include "plugin/ParameterLayout.h"
 
 namespace dd {
@@ -322,7 +323,7 @@ std::vector<std::vector<juce::String>> nksFromVar(const juce::var& v)
                 if (static_cast<int>(ids.size()) >= kNksPageSize * 2)
                     break;
                 if (id.isString())
-                    ids.push_back(id.toString());
+                    ids.push_back(id.toString().substring(0, kMaxParameterIdLength + 1));
             }
         pages.push_back(std::move(ids));
     }
@@ -353,7 +354,7 @@ std::optional<Preset> presetFromVar(const juce::var& pv)
     p.name = sanitizeName(pv["name"].toString(), kMaxPresetNameLength);
     if (!pv["name"].isString() || p.name.isEmpty())
         return std::nullopt;
-    p.category = categoryFromId(pv["category"].isString() ? pv["category"].toString() : juce::String());
+    p.category = categoryFromId(pv["category"].isString() ? pv["category"].toString().substring(0, 64) : juce::String());
     if (auto* tags = pv["tags"].getArray())
         for (int i = 0; i < tags->size() && i < kMaxTagsPerPreset * 4; ++i)
             if ((*tags)[i].isString())
@@ -419,11 +420,24 @@ Category categoryFromId(const juce::String& id)
 
 juce::String sanitizeName(const juce::String& text, int maxLength)
 {
-    juce::String out;
+    // Linear in der Länge des Eingabetexts und nach höchstens maxLength + 1 übernommenen Zeichen fertig:
+    // ein juce::String wüchse bei jedem Anhängen um genau ein Zeichen (quadratisch bei Megabyte-Namen).
+    if (maxLength <= 0)
+        return {};
+    std::vector<juce::juce_wchar> kept;
     for (auto p = text.getCharPointer(); !p.isEmpty(); ++p)
-        if (!isControl(*p))
-            out += juce::String::charToString(*p);
-    return out.trim().substring(0, maxLength).trim();
+    {
+        const auto c = *p;
+        if (isControl(c))
+            continue;
+        if (kept.empty() && juce::CharacterFunctions::isWhitespace(c))
+            continue; // führende Leerzeichen entfallen (wie trim)
+        kept.push_back(c);
+        if (kept.size() > static_cast<std::size_t>(maxLength))
+            break; // der Rest wird ohnehin abgeschnitten
+    }
+    kept.push_back(0);
+    return juce::String(juce::CharPointer_UTF32(kept.data())).substring(0, maxLength).trim();
 }
 
 juce::StringArray sanitizeTags(const juce::StringArray& tags)
@@ -470,7 +484,7 @@ Preset sanitizePreset(Preset p)
 
 juce::String presetNameProblem(const juce::String& name, const Bank& bank)
 {
-    const auto clean = sanitizeName(name, INT_MAX);
+    const auto clean = sanitizeName(name, kMaxPresetNameLength + 1); // 33 Zeichen genügen, um "zu lang" zu erkennen
     if (clean.isEmpty())
         return juce::String::fromUTF8("The name must not be empty.");
     if (clean.length() > kMaxPresetNameLength)

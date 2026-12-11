@@ -37,27 +37,37 @@ Preset capturePreset(const juce::AudioProcessorValueTreeState& apvts, const Plug
 
 void applyPresetValues(juce::AudioProcessorValueTreeState& apvts, const Preset& preset)
 {
-    auto* params = preset.parameters.getDynamicObject();
-    if (params == nullptr)
-        return;
-    for (const auto& entry : params->getProperties())
+    auto* listed = preset.parameters.getDynamicObject();
+    // Jeder Parameter des Layouts bekommt einen Wert: den genannten (geklemmt) oder seinen Standard.
+    // Ein Preset ist ein vollständiger Schnappschuss, ein lückenhaftes oder teilweise ungültiges
+    // (NaN, falscher Typ, zu lange ID) darf keine Reste des vorherigen Klangs übrig lassen.
+    for (const auto& id : parameterIds())
     {
-        auto* p = apvts.getParameter(entry.name.toString());
+        auto* p = apvts.getParameter(id);
         if (p == nullptr)
             continue;
-        double value = 0.0;
-        if (entry.value.isBool())
-            value = static_cast<bool>(entry.value) ? 1.0 : 0.0;
-        else if (entry.value.isDouble() || entry.value.isInt() || entry.value.isInt64())
-            value = static_cast<double>(entry.value);
-        else
-            continue;
-        if (!std::isfinite(value))
-            continue;
-        const auto range = p->getNormalisableRange();
-        const auto clamped = std::clamp(value, static_cast<double>(range.start), static_cast<double>(range.end));
+
+        float normalised = p->getDefaultValue();
+        if (listed != nullptr && listed->hasProperty(juce::Identifier(id)))
+        {
+            const auto& entry = listed->getProperty(juce::Identifier(id));
+            double value = 0.0;
+            bool valid = true;
+            if (entry.isBool())
+                value = static_cast<bool>(entry) ? 1.0 : 0.0;
+            else if (entry.isDouble() || entry.isInt() || entry.isInt64())
+                value = static_cast<double>(entry);
+            else
+                valid = false;
+            if (valid && std::isfinite(value))
+            {
+                const auto range = p->getNormalisableRange();
+                const auto clamped = std::clamp(value, static_cast<double>(range.start), static_cast<double>(range.end));
+                normalised = p->convertTo0to1(static_cast<float>(clamped));
+            }
+        }
         p->beginChangeGesture();
-        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(clamped)));
+        p->setValueNotifyingHost(normalised);
         p->endChangeGesture();
     }
 }
