@@ -82,6 +82,10 @@ public:
     // Ein geänderter Seed wirkt ab dem nächsten Block (Engine::reseed). Unveränderte CC-Zuweisungen
     // behalten gelernte Werte. Message-Thread.
     void setPluginState(const PluginState& s);
+    // Ändern nur die Effektreihenfolge bzw. den Bypass eines Blocks (ein Lock-Abschnitt, kein Reseed).
+    // Ungültige Reihenfolge -> Standard (wie sanitize). Message-Thread.
+    void setFxOrder(const FxOrder& order);
+    void setFxBypass(FxBlock block, bool bypassed);
 
     // MIDI-Learn für CC-Slot 0..7: wird am Anfang des nächsten processBlock an die Engine gegeben, der
     // nächste eingehende CC (außer CC 0 und 1) wird zugewiesen. Beliebiger Thread.
@@ -144,6 +148,7 @@ private:
     std::array<float, 256> scratchL_{}, scratchR_{};
 
     std::array<std::atomic<float>, kNumMeters> meter_{};
+    std::array<std::atomic<int>, 4> playedNote_{};
     std::atomic<float> cpuLoad_{0.0f};
     float cpuSmoothed_ = 0.0f; // Audio-Thread
 

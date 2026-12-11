@@ -7,6 +7,7 @@ namespace dd::ui {
 namespace {
 constexpr int kRowH = 30;
 constexpr int kTitleH = 16;
+constexpr int kOutRowH = 26;
 // Groups shown per block: indices into groups_.
 std::vector<int> groupsOf(FxBlock b)
 {
@@ -58,6 +59,18 @@ void FxPanel::build()
         groups_[i].title.setColour(juce::Label::textColourId, panel::kText);
         addChildComponent(groups_[i].title);
     }
+    styleCaption(outputTitle_, "OUTPUT");
+    outputTitle_.setFont(panel::mono(10.0f, true));
+    outputTitle_.setColour(juce::Label::textColourId, panel::kText);
+    addAndMakeVisible(outputTitle_);
+    const char* outIds[3] = {"dd.output.pan", "dd.output.width", "dd.output.volume"};
+    const char* outCaptions[3] = {"Pan", "Width", "Volume"};
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        output_[i] = std::make_unique<ParamSlider>(apvts_, outIds[i], outCaptions[i]);
+        addAndMakeVisible(*output_[i]);
+    }
+
     auto& f = groups_[0];
     addCombo(f, "filter.type");
     addSlider(f, "filter.cutoff", "Cutoff");
@@ -141,6 +154,10 @@ void FxPanel::layoutGroup(Group& g, juce::Rectangle<int> area)
 void FxPanel::resized()
 {
     auto area = getLocalBounds().reduced(8);
+    auto out = area.removeFromBottom(kTitleH + 3 * (kOutRowH + 4));
+    outputTitle_.setBounds(out.removeFromTop(kTitleH));
+    layoutGrid(out, {output_[0].get(), output_[1].get(), output_[2].get()}, 1, kOutRowH, 4);
+    area.removeFromBottom(6);
     hint_.setBounds(area);
     if (!shown_)
         return;

@@ -757,6 +757,16 @@ void Engine::controlUpdate()
     meter_.random[0] = randomVal_[0];
     meter_.random[1] = randomVal_[1];
     meter_.envelope = envVal_;
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto si = static_cast<std::size_t>(i);
+        int n = -1;
+        if (applied_.osc[si].mode == OscMode::Midi)
+            n = voice_[si].note;
+        else if (applied_.osc[si].mode == OscMode::Both)
+            n = alloc_.noteFor(i);
+        meter_.playedNote[i] = n > 0 ? n : 0;
+    }
     firstGrid_ = false;
 }
 

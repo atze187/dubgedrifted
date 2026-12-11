@@ -56,6 +56,9 @@ public:
         float drift[4];
         float random[2];
         float envelope;
+        // Gespielte Note je Oszillator (nur Anzeige, 0 = keine; Note 0 wird nicht gemeldet): MIDI = klingende
+        // Note (bleibt im Release stehen), Both = gehaltene Note, Auto = keine.
+        int playedNote[4];
     };
 
     void prepare(double sampleRate, int maxBlock);

@@ -173,7 +173,10 @@ void ModPanel::feed(const Engine::Meter& m, double dt)
             period = 1.0 / static_cast<double>(value(id + "rate"));
         s.setPeriodSeconds(period);
         const int shape = juce::roundToInt(value(id + "shape"));
-        s.setCurve([shape](float ph) { return lfoCurve(shape, ph); });
+        if (shape <= 4)
+            s.setCurve([shape](float ph) { return lfoCurve(shape, ph); });
+        else
+            s.setCurve({}); // Random, S&H: keine feste Kurve, der Punkt sitzt auf dem letzten Wert
         s.advance(dt);
         driftScope(i).push(m.drift[i]);
         const auto dr = value("dd.drift" + juce::String(i + 1) + ".rate");

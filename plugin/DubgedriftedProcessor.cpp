@@ -116,6 +116,22 @@ void DubgedriftedProcessor::setPluginState(const PluginState& s)
     publishLocked(reseed);
 }
 
+void DubgedriftedProcessor::setFxOrder(const FxOrder& order)
+{
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.order = isValidFxOrder(order) ? order : defaultFxOrder();
+    publishLocked(false);
+}
+
+void DubgedriftedProcessor::setFxBypass(FxBlock block, bool bypassed)
+{
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.bypass[static_cast<std::size_t>(block)] = bypassed;
+    publishLocked(false);
+}
+
 void DubgedriftedProcessor::requestLearn(int slot)
 {
     if (slot >= 0 && slot < kNumCcAssignments)
@@ -133,6 +149,8 @@ Engine::Meter DubgedriftedProcessor::meterSnapshot() const
     for (float& v : m.random)
         v = meter_[k++].load(std::memory_order_relaxed);
     m.envelope = meter_[k].load(std::memory_order_relaxed);
+    for (std::size_t i = 0; i < 4; ++i)
+        m.playedNote[i] = playedNote_[i].load(std::memory_order_relaxed);
     return m;
 }
 
@@ -358,6 +376,8 @@ void DubgedriftedProcessor::publishMeter()
     for (float v : m.random)
         meter_[k++].store(v, std::memory_order_relaxed);
     meter_[k].store(m.envelope, std::memory_order_relaxed);
+    for (std::size_t i = 0; i < 4; ++i)
+        playedNote_[i].store(m.playedNote[i], std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------------------------------------

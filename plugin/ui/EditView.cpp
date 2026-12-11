@@ -29,14 +29,10 @@ EditView::EditView(DubgedriftedProcessor& processor)
         fxPanel_.showBlock(b);
     };
     fxList_.onOrderChanged = [this](const FxOrder& o) {
-        auto s = processor_.getPluginState();
-        s.order = o;
-        processor_.setPluginState(s);
+        processor_.setFxOrder(o);
     };
     fxList_.onBypass = [this](FxBlock b, bool bypassed) {
-        auto s = processor_.getPluginState();
-        s.bypass[static_cast<std::size_t>(b)] = bypassed;
-        processor_.setPluginState(s);
+        processor_.setFxBypass(b, bypassed);
     };
     syncFromState();
     startTimerHz(30);
@@ -52,7 +48,10 @@ void EditView::syncFromState()
 
 void EditView::tick()
 {
-    modPanel_.feed(processor_.meterSnapshot(), 1.0 / 30.0);
+    const auto meter = processor_.meterSnapshot();
+    modPanel_.feed(meter, 1.0 / 30.0);
+    for (int i = 0; i < OscPanel::kNumOsc; ++i)
+        osc_.setPlayedNote(i, meter.playedNote[i] > 0 ? meter.playedNote[i] : -1);
     syncFromState();
 }
 

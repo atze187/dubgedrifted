@@ -122,7 +122,8 @@ void FxList::dragRow(int fromPosition, int toPosition)
         std::rotate(o.begin() + fromPosition, o.begin() + fromPosition + 1, o.begin() + toPosition + 1);
     else
         std::rotate(o.begin() + toPosition, o.begin() + fromPosition, o.begin() + fromPosition + 1);
-    order_ = sanitized(o);
+    jassert(isValidFxOrder(o));
+    order_ = o;
     repaint();
     if (onOrderChanged)
         onOrderChanged(order_);

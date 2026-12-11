@@ -1,6 +1,8 @@
 // Edit view: effect list (drag/drop, permutation, selection), oscillator strips and the mod scope.
 #include <cmath>
+#include <algorithm>
 #include <optional>
+#include <vector>
 #include <catch2/catch_approx.hpp>
 #include <limits>
 #include <catch2/catch_test_macros.hpp>
@@ -71,31 +73,58 @@ TEST_CASE("dropping a row yields a valid permutation", "[ui][editview]")
     juce::ScopedJuceInitialiser_GUI gui;
     ui::FxList list;
     list.setSize(200, 4 * 28);
-    list.setContext(defaultFxOrder(), std::nullopt, {});
-    int calls = 0;
-    list.onOrderChanged = [&](const FxOrder& o) {
-        ++calls;
-        CHECK(isValidFxOrder(o));
+
+    // Drops a row from position `from` into the gap `slot` (0..4) and compares with the reference
+    // model (erase + insert at the final position).
+    auto run = [&](int from, int slot, int expectedTo) {
+        list.setContext(defaultFxOrder(), std::nullopt, {});
+        int calls = 0;
+        FxOrder got{};
+        list.onOrderChanged = [&](const FxOrder& o) { ++calls; got = o; };
+
+        std::vector<FxBlock> ref(defaultFxOrder().begin(), defaultFxOrder().end());
+        const FxBlock moved = ref[static_cast<std::size_t>(from)];
+        ref.erase(ref.begin() + from);
+        ref.insert(ref.begin() + expectedTo, moved);
+        FxOrder expected{};
+        std::copy(ref.begin(), ref.end(), expected.begin());
+
+        list.pressAt(gripOf(list, from));
+        list.dragTo({10.0f, static_cast<float>(slot) * 28.0f});
+        CHECK(calls == 0);
+        CHECK(list.order() == defaultFxOrder());
+        list.release();
+
+        CHECK(isValidFxOrder(list.order()));
+        CHECK(list.order() == expected);
+        if (expected == defaultFxOrder())
+            CHECK(calls == 0);
+        else
+        {
+            CHECK(calls == 1);
+            CHECK(got == expected);
+        }
     };
+
     for (int from = 0; from < 4; ++from)
         for (int to = 0; to < 4; ++to)
         {
-            list.pressAt(gripOf(list, from));
-            list.dragTo(gripOf(list, to).translated(0.0f, to >= from ? 12.0f : -12.0f));
-            list.release();
-            CHECK(isValidFxOrder(list.order()));
+            INFO("from " << from << " to " << to);
+            run(from, to > from ? to + 1 : to, to);
         }
-    CHECK(calls > 0);
 
-    // Drops far outside the list still end in a valid order.
-    list.pressAt(gripOf(list, 1));
+    // Drops far outside the list: below the last row = end, above the first = start.
+    run(1, 4, 3);
+    list.setContext(defaultFxOrder(), std::nullopt, {});
+    list.pressAt(gripOf(list, 2));
     list.dragTo({10.0f, 5000.0f});
     list.release();
-    CHECK(isValidFxOrder(list.order()));
+    CHECK(list.order() == FxOrder{FxBlock::Filter, FxBlock::Texture, FxBlock::Space, FxBlock::Delay});
+    list.setContext(defaultFxOrder(), std::nullopt, {});
     list.pressAt(gripOf(list, 2));
     list.dragTo({10.0f, -5000.0f});
     list.release();
-    CHECK(isValidFxOrder(list.order()));
+    CHECK(list.order() == FxOrder{FxBlock::Delay, FxBlock::Filter, FxBlock::Texture, FxBlock::Space});
 }
 
 TEST_CASE("fx list works without selection", "[ui][editview]")
@@ -226,33 +255,56 @@ TEST_CASE("scope draws without data and with nan input", "[ui][editview]")
         scope.paintEntireComponent(g, false);  // no data
     }
     CHECK(scope.sampleCount() == 0);
+    CHECK(scope.snapshot().empty());
 
     const float nan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
     scope.push(0.5f);
-    scope.push(nan);
+    scope.push(nan);   // replaced by the last value
     scope.push(inf);
     scope.push(-inf);
-    scope.push(1e30f);
+    scope.push(1e30f); // finite but out of range: clamped
+    CHECK(scope.snapshot() == std::vector<float>{0.5f, 0.5f, 0.5f, 0.5f, 1.0f});
+    CHECK(scope.lastValue() == 1.0f);
+    {
+        juce::Graphics g(img);
+        scope.paintEntireComponent(g, false);
+    }
+
+    // Non-finite as the very first value counts as 0.
+    ui::ModScope fresh;
+    fresh.push(nan);
+    CHECK(fresh.snapshot() == std::vector<float>{0.0f});
+
+    // Non-finite period and phase at a real size: no dot, no crash, finite dot position.
+    scope.setPeriodSeconds(std::numeric_limits<double>::quiet_NaN());
+    scope.setPhase(nan);
+    scope.advance(nan);
+    CHECK_FALSE(scope.usesPositionDot());
+    CHECK(std::isfinite(scope.dotPosition().x));
+    CHECK(std::isfinite(scope.dotPosition().y));
+    {
+        juce::Graphics g(img);
+        scope.paintEntireComponent(g, false);
+    }
+    scope.setPeriodSeconds(100.0);  // dot mode with a non-finite phase
+    scope.setPhase(inf);
+    CHECK(scope.dotPosition().x == 0.0f);
+    {
+        juce::Graphics g(img);
+        scope.paintEntireComponent(g, false);
+    }
+    scope.setPeriodSeconds(1.0);
+
     for (int i = 0; i < 1000; ++i)
         scope.push(std::sin(static_cast<float>(i) * 0.1f));
-    CHECK(scope.sampleCount() <= scope.capacity());
-    CHECK(std::isfinite(scope.lastValue()));
+    CHECK(scope.sampleCount() == scope.capacity());
     for (float v : scope.snapshot())
         CHECK(std::isfinite(v));
     {
         juce::Graphics g(img);
         scope.paintEntireComponent(g, false);
     }
-    scope.setPeriodSeconds(std::numeric_limits<double>::quiet_NaN());
-    scope.setPhase(nan);
-    scope.setSize(0, 0);
-    {
-        juce::Image tiny(juce::Image::ARGB, 1, 1, true);
-        juce::Graphics g(tiny);
-        scope.paintEntireComponent(g, false);
-    }
-    SUCCEED();
 }
 
 TEST_CASE("scope switches to position dot above 30 s period", "[ui][editview]")
@@ -313,4 +365,108 @@ TEST_CASE("edit view writes order and bypass to the plugin state", "[ui][editvie
     proc.setPluginState(s);
     view.tick();
     CHECK(list.order() == defaultFxOrder());
+}
+
+TEST_CASE("osc panel shows the played note from the engine meter", "[ui][editview]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    proc.setPlayConfigDetails(0, 2, 48000.0, 256);
+    proc.prepareToPlay(48000.0, 256);
+    auto& apvts = proc.parameters();
+    setParam(apvts, "dd.osc1.mode", 1.0f);  // MIDI
+    setParam(apvts, "dd.osc2.mode", 2.0f);  // BOTH
+    setParam(apvts, "dd.osc3.mode", 0.0f);  // AUTO
+    ui::EditView view(proc);
+    view.setSize(1184, 744);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    // The first note goes to osc 1 (MIDI), the second to osc 2 (BOTH); osc 3 is AUTO.
+    midi.addEvent(juce::MidiMessage::noteOn(1, 64, 0.8f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 67, 0.8f), 1);
+    for (int i = 0; i < 4; ++i)
+    {
+        buf.clear();
+        proc.processBlock(buf, midi);
+        midi.clear();
+    }
+    CHECK(proc.meterSnapshot().playedNote[0] == 64);
+    CHECK(proc.meterSnapshot().playedNote[1] == 67);
+    view.tick();
+    CHECK(view.oscPanel().playedText(0) == "E4");
+    CHECK(view.oscPanel().playedText(1) == "G4");
+    CHECK(view.oscPanel().playedText(2).isEmpty());
+
+    midi.addEvent(juce::MidiMessage::noteOff(1, 67), 0);
+    for (int i = 0; i < 4; ++i)
+    {
+        buf.clear();
+        proc.processBlock(buf, midi);
+        midi.clear();
+    }
+    view.tick();
+    CHECK(view.oscPanel().playedText(1).isEmpty());  // BOTH follows the held note, which is released
+    CHECK(view.oscPanel().playedText(0) == "E4");    // MIDI stays on the last note in release
+}
+
+TEST_CASE("fx order and bypass setters do not reseed", "[ui][editview]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    proc.setPlayConfigDetails(0, 2, 48000.0, 256);
+    proc.prepareToPlay(48000.0, 256);
+    setParam(proc.parameters(), "dd.osc1.mode", 1.0f);
+
+    juce::AudioBuffer<float> buf(2, 256);
+    juce::MidiBuffer midi;
+    auto block = [&] { buf.clear(); proc.processBlock(buf, midi); midi.clear(); };
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+    block();
+    block();
+    REQUIRE(proc.meterSnapshot().playedNote[0] == 60);
+
+    const FxOrder order{FxBlock::Space, FxBlock::Delay, FxBlock::Texture, FxBlock::Filter};
+    proc.setFxOrder(order);
+    proc.setFxBypass(FxBlock::Texture, true);
+    block();
+    CHECK(proc.getPluginState().order == order);
+    CHECK(proc.getPluginState().bypass[static_cast<std::size_t>(FxBlock::Texture)]);
+    CHECK(proc.meterSnapshot().playedNote[0] == 60);  // a reseed would have cleared the note
+
+    proc.setFxOrder({FxBlock::Filter, FxBlock::Filter, FxBlock::Delay, FxBlock::Space});
+    CHECK(proc.getPluginState().order == defaultFxOrder());
+
+    // Control: a new seed does reseed and clears the note.
+    auto st = proc.getPluginState();
+    st.seed += 1;
+    proc.setPluginState(st);
+    block();
+    CHECK(proc.meterSnapshot().playedNote[0] == 0);
+}
+
+TEST_CASE("output sliders write the parameters", "[ui][editview]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    ui::EditView view(proc);
+    view.setSize(900 - 16, 560 - 34 - 16);
+    auto& fx = view.fxPanel();
+    const char* ids[3] = {"dd.output.pan", "dd.output.width", "dd.output.volume"};
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& sl = fx.outputSlider(i);
+        const auto* p = proc.parameters().getParameter(ids[i]);
+        const double target = sl.proportionOfLengthToValue(0.25);
+        sl.setValue(target, juce::sendNotificationSync);
+        CHECK(getParam(proc.parameters(), ids[i]) == Catch::Approx(p->convertFrom0to1(p->convertTo0to1(static_cast<float>(target)))).margin(0.01));
+        CHECK(sl.getParentComponent()->getHeight() > 10);
+    }
+    // Every block still fits with the output row at the minimum window size.
+    for (auto b : {FxBlock::Filter, FxBlock::Texture, FxBlock::Delay, FxBlock::Space})
+    {
+        fx.showBlock(b);
+        for (int i = 0; i < 3; ++i)
+            CHECK(fx.getLocalBounds().contains(fx.outputSlider(i).getParentComponent()->getBounds()));
+    }
 }

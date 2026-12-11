@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
@@ -19,6 +20,8 @@ public:
 
     void showBlock(std::optional<FxBlock> block);
     std::optional<FxBlock> shownBlock() const { return shown_; }
+    // Output stage sliders (always shown): 0 pan, 1 width, 2 volume.
+    juce::Slider& outputSlider(int i) { return output_[static_cast<std::size_t>(std::clamp(i, 0, 2))]->slider(); }
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -41,6 +44,8 @@ private:
     juce::Label hint_;
     // Filter, Texture, Delay, Reverb, Shimmer
     std::array<Group, 5> groups_;
+    juce::Label outputTitle_;
+    std::array<std::unique_ptr<ParamSlider>, 3> output_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FxPanel)
 };
