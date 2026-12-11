@@ -170,6 +170,8 @@ void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     engine_.prepare(sampleRate_, std::max(1, samplesPerBlock));
     learnSlot_ = -1;
     bypassed_ = false;
+    cpuSmoothed_ = 0.0f;
+    cpuLoad_.store(0.0f, std::memory_order_relaxed);
     publishMeter();
 }
 
@@ -183,6 +185,7 @@ bool DubgedriftedProcessor::isBusesLayoutSupported(const BusesLayout& layouts) c
 
 void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    const auto started = std::chrono::steady_clock::now();
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     bypassed_ = false;
@@ -224,6 +227,20 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 
     finishLearnIfDone();
     publishMeter();
+    publishCpuLoad(started, n);
+}
+
+void DubgedriftedProcessor::publishCpuLoad(std::chrono::steady_clock::time_point started, int numSamples)
+{
+    if (numSamples <= 0)
+        return;
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    const double budget = static_cast<double>(numSamples) / sampleRate_;
+    const float now = static_cast<float>(std::clamp(100.0 * elapsed / budget, 0.0, 100.0));
+    // Rascher Anstieg, langsamer Abfall: Spitzen bleiben sichtbar, die Zahl flackert nicht.
+    constexpr float kRise = 0.5f, kFall = 0.1f;
+    cpuSmoothed_ += (now - cpuSmoothed_) * (now > cpuSmoothed_ ? kRise : kFall);
+    cpuLoad_.store(cpuSmoothed_, std::memory_order_relaxed);
 }
 
 void DubgedriftedProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

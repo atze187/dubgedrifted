@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "engine/Engine.h"
@@ -89,6 +90,10 @@ public:
     // Modulationswerte vom Ende des letzten Blocks. Beliebiger Thread.
     Engine::Meter meterSnapshot() const;
 
+    // Geglättete Last von processBlock in Prozent (0..100) der Echtzeit-Zeit eines Blocks, bezogen auf
+    // einen Kern. Beliebiger Thread.
+    float cpuLoadPercent() const { return cpuLoad_.load(std::memory_order_relaxed); }
+
 #ifdef DD_TEST_HOOKS
     // Nur für Tests, nur aufrufen, während kein processBlock läuft.
     const Engine& engineForTest() const { return engine_; }
@@ -110,6 +115,7 @@ private:
     void renderRange(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host);
     void finishLearnIfDone();
     void publishMeter();
+    void publishCpuLoad(std::chrono::steady_clock::time_point started, int numSamples);
 
     juce::AudioProcessorValueTreeState apvts_;
     ParamCache cache_;
@@ -138,6 +144,8 @@ private:
     std::array<float, 256> scratchL_{}, scratchR_{};
 
     std::array<std::atomic<float>, kNumMeters> meter_{};
+    std::atomic<float> cpuLoad_{0.0f};
+    float cpuSmoothed_ = 0.0f; // Audio-Thread
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DubgedriftedProcessor)
 };

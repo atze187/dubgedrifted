@@ -37,6 +37,10 @@ add_library(dd_plugin_ui INTERFACE)
 target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/DubgedriftedProcessor.h
     ${CMAKE_CURRENT_SOURCE_DIR}/DubgedriftedProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/PanelLook.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/PanelLook.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/CpuMeter.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/CpuMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/Editor.cpp)
 target_include_directories(dd_plugin_ui INTERFACE ${PROJECT_SOURCE_DIR})
