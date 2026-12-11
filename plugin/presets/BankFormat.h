@@ -12,6 +12,8 @@ constexpr int kBankVersion = 1;
 constexpr int kMaxPresetNameLength = 32;
 constexpr int kMaxBankNameLength = 64;
 constexpr int kMaxPresetsPerBank = 1024;
+// Name der mitgelieferten Werksbank. Reserviert: eine Nutzerbank darf nicht so heißen (bankNameProblem).
+constexpr const char* kFactoryBankName = "Factory";
 constexpr int kMaxJsonDepth = 64; // tiefere Verschachtelung von [ und { gilt als beschädigt (Parser rekursiv)
 
 constexpr int kMaxTagsPerPreset = 16;
@@ -75,7 +77,8 @@ juce::String presetNameProblem(const juce::String& name, const Bank& bank);
 
 // Leer = in Ordnung, sonst eine englische Meldung. Probleme: leer, länger als kMaxBankNameLength,
 // Zeichen, die in Dateinamen nicht erlaubt sind, endet auf '.' oder ' ', reservierter Windows-Name
-// (con, prn, aux, nul, com1-9, lpt1-9, auch mit Endung), schon in existingBanks.
+// (con, prn, aux, nul, com1-9, lpt1-9, auch mit Endung), der reservierte Name der Werksbank (kFactoryBankName,
+// ohne Beachtung der Groß-/Kleinschreibung), schon in existingBanks.
 juce::String bankNameProblem(const juce::String& name, const juce::StringArray& existingBanks);
 
 // Wahr für einen einzelnen Datei- oder Ordnernamen, der auf jeder Plattform sicher ist.

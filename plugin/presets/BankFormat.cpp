@@ -510,6 +510,8 @@ juce::String bankNameProblem(const juce::String& name, const juce::StringArray& 
         return juce::String::fromUTF8("The name must not end with a dot or a space.");
     if (isReservedWindowsName(name))
         return juce::String::fromUTF8("This name is reserved on Windows.");
+    if (name.trim().equalsIgnoreCase(kFactoryBankName))
+        return juce::String::fromUTF8("This name is reserved for the factory bank.");
     for (auto& b : existingBanks)
         if (b.equalsIgnoreCase(name))
             return juce::String::fromUTF8("A bank with this name already exists.");

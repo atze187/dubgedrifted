@@ -23,6 +23,10 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/test_PresetValues.cpp
     plugin/test_PresetSparse.cpp
     plugin/test_BankHugeStrings.cpp
+    plugin/test_FactoryBank.cpp
+    # Preset-Definitionen und Render-Hilfe der Werksbank (dieselben Quellen wie das Werkzeug).
+    ${PROJECT_SOURCE_DIR}/tools/make_factory_bank/FactoryPresets.h
+    ${PROJECT_SOURCE_DIR}/tools/make_factory_bank/FactoryPresets.cpp
     plugin/test_Editor.cpp)
 target_link_libraries(dd_plugin_tests PRIVATE
     dd_plugin_shared

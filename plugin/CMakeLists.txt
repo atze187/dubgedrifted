@@ -1,3 +1,9 @@
+# Werksbank als eingebettete Ressource (erzeugt mit tools/make_factory_bank, siehe dort).
+juce_add_binary_data(dd_factory_data
+    HEADER_NAME "FactoryBankData.h"
+    NAMESPACE FactoryBankData
+    SOURCES presets/factory/Factory.bank.json)
+
 # Plugin code without Processor/Editor, which the tests can link too.
 add_library(dd_plugin_shared STATIC
     PluginInfo.h PluginInfo.cpp
@@ -8,6 +14,7 @@ add_library(dd_plugin_shared STATIC
     presets/BankStore.h presets/BankStore.cpp
     presets/BankArchive.h presets/BankArchive.cpp
     presets/PresetValues.h presets/PresetValues.cpp
+    presets/FactoryBank.h presets/FactoryBank.cpp
     ParameterLayout.h ParameterLayout.cpp)
 target_include_directories(dd_plugin_shared PUBLIC ${PROJECT_SOURCE_DIR})
 target_compile_definitions(dd_plugin_shared PUBLIC
@@ -20,6 +27,7 @@ target_link_libraries(dd_plugin_shared PUBLIC
     juce::juce_audio_basics
     juce::juce_audio_processors
     PRIVATE
+    dd_factory_data
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 

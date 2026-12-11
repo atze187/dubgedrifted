@@ -43,7 +43,7 @@ public:
     };
 
     static constexpr const char* kBankFileName = "bank.json"; // in jedem Bankordner
-    static constexpr const char* kFactoryBankName = "Factory";
+    static constexpr const char* kFactoryBankName = dd::kFactoryBankName; // reserviert (bankNameProblem)
 
     explicit BankStore(juce::File root);
 
