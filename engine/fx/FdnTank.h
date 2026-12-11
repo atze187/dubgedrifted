@@ -72,6 +72,12 @@ private:
     float freezeAmt_ = 0.0f;
     float freezeTarget_ = 0.0f;
     float freezeStep_ = 0.0f;
+
+    // Cache g_i = exp(decayK * L_i): nur neu berechnet, wenn decayK oder die (gleitende) Laenge sich
+    // aendert. Im eingeschwungenen Zustand ohne Decay-/Size-Rampe entfallen damit alle exp-Aufrufe.
+    float gainK_ = 1.0f; // decayK <= 0, daher nie ein gueltiger Schluessel
+    std::array<float, kLines> gainLen_ {};
+    std::array<float, kLines> gain_ {};
 };
 
 } // namespace dd

@@ -18,6 +18,7 @@ public:
     // slot 0..7, cc 1..127 (0 = frei). CC 1 (Mod Wheel) ist nicht zuweisbar und wird ignoriert.
     // Ein bereits an anderer Stelle benutzter CC wandert in diesen Slot.
     void setCcAssignment(int slot, int cc);
+    int ccAssignment(int slot) const; // 0 = frei, ungueltiger Slot -> 0
     void startLearn(int slot);
     bool isLearning(int slot) const;
     void onCc(int cc, float value01);

@@ -141,7 +141,8 @@ Stereo Oscillator::process(Waveform base, float shape, float freqHz)
         const float pl = static_cast<float>(phase_);
         const float prf = static_cast<float>(pr);
         out.l = shapedWave(shape, pl >= 1.0f ? 0.0f : pl, dt);
-        out.r = shapedWave(shape, prf >= 1.0f ? 0.0f : prf, dt);
+        // Ohne Phasenversatz ist prf == pl, rechts also exakt gleich links.
+        out.r = prf == pl ? out.l : shapedWave(shape, prf >= 1.0f ? 0.0f : prf, dt);
     }
 
     phase_ += dtD;

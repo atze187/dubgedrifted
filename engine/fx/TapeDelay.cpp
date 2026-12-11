@@ -57,6 +57,7 @@ float randomWalkGain(float coeff)
 void TapeDelay::prepare(double sampleRate, std::uint32_t seed)
 {
     sampleRate_ = sampleRate;
+    lpTone_ = -1.0f; // Koeffizient haengt von der Samplerate ab
     rngInit_ = Rng::derive(seed, kRngStream);
     const auto size = static_cast<std::size_t>(std::ceil(sampleRate * kMaxDelaySeconds)) + 4;
     for (auto& b : buf_)
@@ -98,8 +99,13 @@ void TapeDelay::setParams(float timeSeconds, float feedback, float tone, float w
     }
     feedback_ = std::clamp(feedback, 0.0f, 1.1f);
     wow_ = std::clamp(wow, 0.0f, 1.0f);
-    const float cutoff = 500.0f * std::pow(24.0f, std::clamp(tone, 0.0f, 1.0f)); // 500 Hz .. 12 kHz
-    lpCoeff_ = 1.0f - std::exp(-kTwoPi * cutoff / sr);
+    const float toneC = std::clamp(tone, 0.0f, 1.0f);
+    if (toneC != lpTone_)
+    {
+        lpTone_ = toneC;
+        const float cutoff = 500.0f * std::pow(24.0f, toneC); // 500 Hz .. 12 kHz
+        lpCoeff_ = 1.0f - std::exp(-kTwoPi * cutoff / sr);
+    }
 }
 
 float TapeDelay::nextNoise()
@@ -115,11 +121,13 @@ float TapeDelay::read(const std::vector<float>& buf, float delaySamples) const
     const std::size_t size = buf.size();
     const auto di = static_cast<std::size_t>(delaySamples);
     const float frac = delaySamples - static_cast<float>(di);
-    const std::size_t i0 = (write_ + size - (di % size)) % size;      // Sample bei ganzzahliger Verzögerung
-    const float xm1 = buf[(i0 + 1) % size];                           // ein Sample neuer
+    // Indizes mit bedingtem Umbruch statt Modulo (gleiche Werte, ohne Ganzzahl-Divisionen pro Sample).
+    const std::size_t d = di < size ? di : di % size;
+    const std::size_t i0 = write_ >= d ? write_ - d : write_ + size - d; // Sample bei ganzzahliger Verzögerung
+    const float xm1 = buf[i0 + 1 == size ? 0 : i0 + 1];                // ein Sample neuer
     const float x0 = buf[i0];
-    const float x1 = buf[(i0 + size - 1) % size];                     // ein Sample älter
-    const float x2 = buf[(i0 + size - 2) % size];
+    const float x1 = buf[i0 == 0 ? size - 1 : i0 - 1];                 // ein Sample älter
+    const float x2 = buf[i0 >= 2 ? i0 - 2 : i0 + size - 2];
     return cubicInterp(xm1, x0, x1, x2, frac);
 }
 
@@ -160,7 +168,8 @@ void TapeDelay::process(float inL, float inR, float& wetL, float& wetR)
         const float sat = std::tanh(feedback_ * wet[ch] + kSatBias) - kSatBiasOffset;
         buf_[ch][write_] = in[ch] + sat + kNoiseGain * nextNoise(); // Gleichanteil der Asymmetrie fängt der Loop-Hochpass beim Lesen ab
     }
-    write_ = (write_ + 1) % buf_[0].size();
+    if (++write_ >= buf_[0].size())
+        write_ = 0;
     wetL = wet[0];
     wetR = wet[1];
 }

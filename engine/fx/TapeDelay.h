@@ -44,6 +44,7 @@ private:
     float feedback_ = 0.0f;
     float wow_ = 0.0f;
     float lpCoeff_ = 1.0f;
+    float lpTone_ = -1.0f; // Tone, fuer den lpCoeff_ berechnet wurde (pow/exp nur bei Aenderung)
     float hpCoeff_ = 0.0f;
     float bumpCoeff_ = 0.0f;
     float bumpGain_ = 0.0f;

@@ -49,6 +49,11 @@ void MidiSources::setCcAssignment(int slot, int cc)
     assign(slot, cc);
 }
 
+int MidiSources::ccAssignment(int slot) const
+{
+    return (slot >= 0 && slot < kNumCcSlots) ? slotCc_[static_cast<std::size_t>(slot)] : 0;
+}
+
 void MidiSources::startLearn(int slot)
 {
     if (slot >= 0 && slot < kNumCcSlots)

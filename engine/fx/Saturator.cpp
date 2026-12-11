@@ -59,8 +59,15 @@ float Saturator::process(float x, float drive)
     }
 
     const double d = std::min(static_cast<double>(drive), 1.0);
-    const double g = std::pow(10.0, kGainExponent * d);
-    const double m = smoothstep(kHardStart, 1.0, d);
+    if (drive != cachedDrive_)
+    {
+        cachedDrive_ = drive;
+        g_ = std::pow(10.0, kGainExponent * d);
+        m_ = smoothstep(kHardStart, 1.0, d);
+        comp_ = std::pow(g_, -kBeta);
+    }
+    const double g = g_;
+    const double m = m_;
     const double u = g * static_cast<double>(x) + kBias;
 
     const double fSoft = logCosh(u);
@@ -85,7 +92,7 @@ float Saturator::process(float x, float drive)
 
     // Offsets entfernen den Ruhe-Arbeitspunkt: bei Stille kommt 0 heraus.
     double y = (1.0 - m) * (ySoft - std::tanh(kBias)) + m * (yHard - std::clamp(kBias, -1.0, 1.0));
-    y *= std::pow(g, -kBeta);
+    y *= comp_;
 
     const double blocked = y - dcX_ + dcR_ * dcY_;
     dcX_ = y;

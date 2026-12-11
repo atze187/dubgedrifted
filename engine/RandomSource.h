@@ -35,6 +35,8 @@ private:
     float target_ = 0.0f;
     float value_ = 0.0f;
     Rng rng_{1};
+    double slewCoeff_ = 0.0;
+    float slewCoeffTime_ = -1.0f; // Slew-Zeit, fuer die slewCoeff_ gilt (exp nur bei Aenderung)
 };
 
 } // namespace dd

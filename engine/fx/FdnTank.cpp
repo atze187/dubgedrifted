@@ -190,9 +190,15 @@ void FdnTank::process(float inL, float inR, float decayK, float dampA, float dif
         d[i] = y;
 
         lp_[i] = flush(lp_[i] + a * (y - lp_[i]));
-        const float g = std::exp(decayK * cur_[i]) * open + fz; // Freeze: g = 1
+        if (decayK != gainK_ || cur_[i] != gainLen_[i])
+        {
+            gainLen_[i] = cur_[i];
+            gain_[i] = std::exp(decayK * cur_[i]);
+        }
+        const float g = gain_[i] * open + fz; // Freeze: g = 1
         o[i] = g * lp_[i];
     }
+    gainK_ = decayK;
     hadamard8(o);
     for (std::size_t i = 0; i < kLines; ++i)
     {

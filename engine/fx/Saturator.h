@@ -20,6 +20,9 @@ private:
     double dcX_ = 0.0;
     double dcY_ = 0.0;
     double dcR_ = 0.999;
+    // Cache der vom Drive abhaengigen Terme (pow, smoothstep): nur bei Aenderung neu berechnet.
+    float cachedDrive_ = -1.0f;
+    double g_ = 1.0, m_ = 0.0, comp_ = 1.0;
 };
 
 } // namespace dd

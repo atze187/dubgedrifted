@@ -53,6 +53,8 @@ public:
     OutputStage& output() { return output_; }
 
     void setOrder(const FxOrder& order);
+    // Setzt die Reihenfolge sofort, ohne Ducking (nur direkt nach prepare, z.B. beim Laden).
+    void setOrderImmediate(const FxOrder& order);
     FxOrder order() const { return order_; }
     void setBypass(FxBlock block, bool bypassed);
 

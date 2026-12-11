@@ -41,10 +41,17 @@ void Bitcrush::process(float& l, float& r, float bits, float holdSamples, float 
 
     // Bit-Tiefe b in [1,16]: Überblendung der ganzzahligen Tiefen floor(b) und floor(b)+1.
     const float b = std::clamp(bits, 1.0f, 16.0f);
-    const float bf = std::min(std::floor(b), 15.0f);
-    const float frac = b - bf;
-    const float half0 = std::exp2(bf - 1.0f);  // 2^bits / 2
-    const float half1 = std::exp2(bf);
+    if (b != cachedBits_)
+    {
+        cachedBits_ = b;
+        const float bf = std::min(std::floor(b), 15.0f);
+        frac_ = b - bf;
+        half0_ = std::exp2(bf - 1.0f); // 2^bits / 2
+        half1_ = std::exp2(bf);
+    }
+    const float frac = frac_;
+    const float half0 = half0_;
+    const float half1 = half1_;
     const float wetL = crushOne(heldL_, half0, half1, frac);
     const float wetR = crushOne(heldR_, half0, half1, frac);
     if (crushMix >= 1.0f)

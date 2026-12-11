@@ -50,6 +50,12 @@ void FxChain::setOrder(const FxOrder& requested)
     pending_ = o; // läuft schon: nur das Ziel aktualisieren
 }
 
+void FxChain::setOrderImmediate(const FxOrder& requested)
+{
+    order_ = pending_ = isValidFxOrder(requested) ? requested : defaultFxOrder();
+    duckPos_ = -1;
+}
+
 void FxChain::setBypass(FxBlock block, bool bypassed)
 {
     bypassed_[static_cast<std::size_t>(block)] = bypassed;

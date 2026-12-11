@@ -18,6 +18,9 @@ private:
     double phase_ = 0.0;
     float heldL_ = 0.0f;
     float heldR_ = 0.0f;
+    // Cache der Stufen fuer die zuletzt benutzte Bit-Tiefe (exp2 nur bei Aenderung).
+    float cachedBits_ = -1.0f;
+    float half0_ = 1.0f, half1_ = 1.0f, frac_ = 0.0f;
 };
 
 } // namespace dd

@@ -88,12 +88,15 @@ void Lfo::updateDriftFilter(double baseRateHz)
     driftGain_ = randomWalkGain(driftCoeff_);
 }
 
-double Lfo::nextDrift(int channel)
+// used == false: der Wert wird mit Regler 0 multipliziert und waere ohnehin wirkungslos. Zustand und
+// Zufallsstrom laufen trotzdem weiter, nur das tanh entfaellt (Ergebnis bit-identisch).
+double Lfo::nextDrift(int channel, bool used)
 {
     const auto ch = static_cast<std::size_t>(channel);
     // Verstaerkung auf das Eingangsrauschen: bei Ratenwechsel springt der Ausgang nicht.
     const double x = static_cast<double>(driftRng_[ch].nextBipolar()) * driftGain_;
-    return std::tanh(kDriftShaping * cascade3(walk_[ch], driftCoeff_, x));
+    const double w = cascade3(walk_[ch], driftCoeff_, x);
+    return used ? std::tanh(kDriftShaping * w) : 0.0;
 }
 
 void Lfo::drawNextRandom()
@@ -149,9 +152,9 @@ float Lfo::process(const HostTime& host)
 
     // Drift-Kanaele laufen immer (auch bei 0 %), damit der Zufallsstrom unabhaengig von den Reglern ist.
     updateDriftFilter(baseRate);
-    const double dRate = nextDrift(0);
-    const double dDepth = nextDrift(1);
-    const double dShape = nextDrift(2);
+    const double dRate = nextDrift(0, p_.rateDrift != 0.0f);
+    const double dDepth = nextDrift(1, p_.depthDrift != 0.0f);
+    const double dShape = nextDrift(2, p_.shapeDrift != 0.0f);
 
     const bool locked = p_.hostLock && timeOk && (!p_.tempoSync || bpmOk);
     double inc = 0.0;
@@ -186,7 +189,7 @@ float Lfo::process(const HostTime& host)
     }
     else
     {
-        const double rate = baseRate * std::exp2(static_cast<double>(p_.rateDrift) * dRate);
+        const double rate = p_.rateDrift != 0.0f ? baseRate * std::exp2(static_cast<double>(p_.rateDrift) * dRate) : baseRate;
         inc = rate / sr_;
         lastRateHz_ = static_cast<float>(rate);
     }

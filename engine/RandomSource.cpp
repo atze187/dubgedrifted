@@ -14,6 +14,7 @@ float sane(float v, float lo, float hi, float previous)
 void RandomSource::prepare(double sampleRate, std::uint32_t seed)
 {
     sr_ = sampleRate > 0.0 ? sampleRate : 48000.0;
+    slewCoeffTime_ = -1.0f; // Koeffizient haengt von der Samplerate ab
     rng_ = Rng(Rng::derive(seed, 0x5253u));
     phase_ = 0.0;
     value_ = rng_.nextBipolar();
@@ -61,8 +62,12 @@ float RandomSource::process(double bpm)
     }
     if (slew_)
     {
-        const double coeff = 1.0 - std::exp(-1.0 / (static_cast<double>(slewTime_) * sr_));
-        value_ += static_cast<float>(coeff * static_cast<double>(target_ - value_));
+        if (slewTime_ != slewCoeffTime_)
+        {
+            slewCoeffTime_ = slewTime_;
+            slewCoeff_ = 1.0 - std::exp(-1.0 / (static_cast<double>(slewTime_) * sr_));
+        }
+        value_ += static_cast<float>(slewCoeff_ * static_cast<double>(target_ - value_));
     }
     return value_;
 }

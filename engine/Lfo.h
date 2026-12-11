@@ -62,7 +62,7 @@ public:
 private:
     float shapeValue(double q, float morph);
     void updateDriftFilter(double baseRateHz);
-    double nextDrift(int channel);
+    double nextDrift(int channel, bool used);
     void drawNextRandom();
 
     LfoParams p_;
