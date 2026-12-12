@@ -199,6 +199,11 @@ void DubgedriftedProcessor::loadPreset(const Preset& preset, const juce::String&
 
 std::uint32_t DubgedriftedProcessor::beginPresetSwitch()
 {
+    // Gegenstueck zum acquire-Fence des Prozessors (buildParams): Der Zaehler wird seq_cst erhoeht und
+    // JUCEs AudioParameterFloat/Bool/Choice::setValue schreibt seine std::atomic<float> ebenfalls
+    // seq_cst (= release). Wer im Audio-Thread einen neuen Parameterwert sieht (relaxed Load, dann
+    // acquire-Fence), sieht deshalb auch den neuen Zaehler. Auf ARM/macOS haengt die Korrektheit an
+    // dieser Paarung; ein weiterer Fence auf der Schreibseite ist nicht noetig.
     // Zuerst anfordern: ab hier friert der Audio-Thread seine Parameter ein und blendet mit dem alten
     // Klang aus; die Parameter- und Zustandswerte danach übernimmt er erst am Nullpunkt der Blende,
     // und erst wenn der Zustand mit diesem Zähler angekommen ist (presetSerial in Published).
@@ -739,15 +744,9 @@ void DubgedriftedProcessor::setStateInformation(const void* data, int sizeInByte
         ref = {};
     }
 
-    if (loaded.randomSeedOnLoad)
-    {
-        // Ein unverändert gespeichertes Preset bleibt mit dem neuen Seed unverändert.
-        const bool wasClean = ref.isNotEmpty()
-                              && hashText(presetFingerprint(capturePreset(apvts_, loaded, {}, {}, {}, {}, {}))) == ref;
-        loaded.seed = freshSeed(); // neuer Seed, im Zustand gespeichert
-        if (wasClean)
-            ref = hashText(presetFingerprint(capturePreset(apvts_, loaded, {}, {}, {}, {}, {})));
-    }
+    // Der Seed bleibt, wie er gespeichert ist, auch im Modus "Zufalls-Seed beim Laden": der wird nur beim
+    // Laden eines Presets (loadPreset) gezogen, nicht wenn der Host die Sitzung wiederherstellt (Projekt
+    // oeffnen, Spur duplizieren, Undo). So klingt ein gespeichertes Projekt mit demselben Seed (R20).
 
     {
         const juce::ScopedLock sl(stateLock_);

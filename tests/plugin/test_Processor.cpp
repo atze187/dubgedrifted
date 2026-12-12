@@ -9,6 +9,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "plugin/DubgedriftedProcessor.h"
 #include "plugin/ParameterLayout.h"
+#include "plugin/presets/BankFormat.h"
 #include "tests/plugin/PluginTestUtil.h"
 
 using namespace dd;
@@ -474,7 +475,7 @@ TEST_CASE("hostile values inside a well-formed state are sanitised", "[processor
     CHECK(out.allFinite());
 }
 
-TEST_CASE("random seed on load generates a new seed and reseeds the engine", "[processor][state]")
+TEST_CASE("host state restore keeps the stored seed even in random seed mode", "[processor][state]")
 {
     Fixture fx;
     DubgedriftedProcessor src;
@@ -489,15 +490,39 @@ TEST_CASE("random seed on load generates a new seed and reseeds the engine", "[p
     p.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
     const auto loaded = p.getPluginState();
     CHECK(loaded.randomSeedOnLoad);
-    CHECK(loaded.seed != 5u);
+    CHECK(loaded.seed == 5u); // Projekt neu geoeffnet, Spur dupliziert, Undo: derselbe Seed (R20)
     Rendered out;
     renderBlocks(p, out, 1);
-    CHECK(p.engineForTest().seed() == loaded.seed);
-    // der neue Seed steht im gespeicherten Zustand
+    CHECK(p.engineForTest().seed() == 5u);
+
+    // und ein zweites Wiederherstellen aus dem gespeicherten Zustand bleibt dabei
     DubgedriftedProcessor q;
     const auto saved = stateOf(p);
     q.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    CHECK(q.getPluginState().seed != loaded.seed); // erneut zufällig
+    CHECK(q.getPluginState().seed == 5u);
+}
+
+TEST_CASE("loading a preset in random seed mode draws a new seed, otherwise keeps the preset seed", "[processor][state]")
+{
+    Fixture fx;
+    DubgedriftedProcessor p;
+    prepare(p);
+
+    Preset random;
+    random.name = "Random";
+    random.state.seed = 5;
+    random.state.randomSeedOnLoad = true;
+    p.loadPreset(random, "User");
+    const std::uint32_t first = p.getPluginState().seed;
+    CHECK(first != 5u);
+    p.loadPreset(random, "User");
+    CHECK(p.getPluginState().seed != first); // jedes Laden zieht neu (2^-32 Zufallstreffer vernachlaessigt)
+
+    Preset fixed;
+    fixed.name = "Fixed";
+    fixed.state.seed = 77;
+    p.loadPreset(fixed, "User");
+    CHECK(p.getPluginState().seed == 77u);
 }
 
 TEST_CASE("meter snapshot is readable concurrently", "[processor][threads]")
