@@ -27,16 +27,26 @@ rescanned, an empty Live set at 48 kHz with a buffer of 256 samples. Add Dubgedr
 
 ## 2. Bounce reproducibility (seed)
 
-The same preset with the fixed seed must give bit-identical audio.
+The engine runs freely from the load or the host's prepare and is not restarted at the transport start (ledger R20),
+and the random seed is drawn when a preset is loaded, not when the host restores a project. Two renders of the same
+region are therefore bit-identical only if both start from a freshly loaded or freshly prepared plugin. Whether Live
+prepares the plugin again before an export is exactly what this section finds out. A mismatch between a bounce and
+a realtime pass that did not start from a fresh load or prepare is **expected behaviour, not a failure of the seed**.
 
-- [ ] **[human]** Load a preset with *Random seed on load* off (the factory presets). Export the audio of a 20 s
-      region (Live: Export Audio/Video, 48 kHz, 24 bit WAV, no dither, normalize off) to `a.wav`.
-- [ ] **[human]** Reload the project (so that the plugin is created anew) and export the same region to `b.wav` with the
-      same settings.
+- [ ] **[human]** Load a preset with *Random seed on load* off (the factory presets). Right after loading, with the
+      transport at the start of the region, export the audio of a 20 s region (Live: Export Audio/Video, 48 kHz, 24 bit
+      WAV, no dither, normalize off) to `a.wav`.
+- [ ] **[human]** Reload the project (so that the plugin is created anew), do not play anything, and export the same
+      region to `b.wav` with the same settings. Both bounces start from a freshly loaded plugin.
 - [ ] Compare in a shell: `fc /b a.wav b.wav`. Expected: `FC: no differences encountered`. (The comparison itself can
       be scripted, the export cannot.)
-- [ ] If the files differ: note the preset, the first differing byte offset and whether tempo-synced LFOs or host
-      lock were in use (host lock follows the transport position).
+- [ ] **[human]** Note whether a second export in the same session (without reloading) matches `a.wav`. If it does not,
+      Live does not re-prepare the plugin before an export; that is the free-running engine, not a bug. Write the
+      result in the report (it decides whether a restart at the transport start is wanted later).
+- [ ] **[human]** Random seed on load: with the switch on, reopen the project twice: the seed (and the sound) stays the
+      same; load the preset again from the preset bar: a new seed.
+- [ ] If the files of the two fresh exports differ: note the preset, the first differing byte offset and whether
+      tempo-synced LFOs or host lock were in use (host lock follows the transport position).
 
 ## 3. CPU
 
@@ -75,6 +85,17 @@ The same preset with the fixed seed must give bit-identical audio.
 - [ ] **[human]** Bitcrush rate modulation sounds smooth; the aliasing of the bitcrusher is intended.
 - [ ] **[human]** Tempo-synced LFO: with Sync on, a matrix slot targeting that LFO's Rate has no effect (documented).
       Change the Live tempo while playing: the LFO follows.
+- [ ] **[human]** Tail behaviour (`getTailLengthSeconds` is 0, spec 7): play a note on a preset with a long reverb
+      (Frozen Horizon, Shimmer Spaces), stop the transport and see whether the tail rings out or is cut off. Also:
+      does Live suspend the track when no notes come in? If the tail is cut, note it; the fix (reporting an infinite
+      tail) is prepared.
+- [ ] **[human]** Pitch wheel feel: with a MIDI or BOTH oscillator sounding, move the pitch wheel fully up and down:
+      +-2 semitones, smooth, no zipper noise, no click when the wheel snaps back to centre. An AUTO oscillator does not
+      move. The one factory preset that routes the wheel through the matrix sends it to the filter cutoff, so it does not bend twice.
+- [ ] **[human]** Tooltips: rest the mouse on a slider for about 0.7 s: the tooltip shows the parameter name and the
+      value, and follows the value while the slider moves. Also check one in the preset bar and one on a matrix slot.
+- [ ] **[human]** Slider handling: double-click resets to the default, the mouse wheel changes the value. Shift fine-drag
+      is **not implemented** (backlog): note whether its absence bothers.
 
 ## 6. Listening pass of the 24 factory presets
 

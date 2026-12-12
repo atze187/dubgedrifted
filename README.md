@@ -20,7 +20,9 @@ textures. It runs on its own, can be played purely by MIDI, or both at once.
 - **Presets and banks:** 24 factory presets in a read-only bank in six categories (Atmospheres, Drones, Dub
   Atmospheres, Shimmer Spaces, Rhythmic Motion, Experimental), user banks with save, save as, category and tag filters,
   search, next/previous, a warning for unsaved changes and ZIP import and export. Every preset stores a fixed seed, so
-  the same preset sounds the same each time it loads (or it can draw a new seed on every load).
+  the same preset sounds the same each time it is loaded and prepared (or it can draw a new seed each time a preset is
+  loaded). The engine runs freely and is not restarted at the transport start, so two renders match only when both
+  start right after loading or preparing the plugin (see Known behaviour).
 
 The plugin has a stereo output and no audio input, so hosts list it as an instrument (put it on a MIDI track).
 
@@ -44,6 +46,17 @@ Then rescan plugins in your host. The macOS bundle is ad-hoc signed, not notariz
   sound in. The restart also ends held MIDI notes: they are dropped, not replayed.
 - Factory presets load with **Freeze off**. To hold a reverb tail (for example in *Frozen Horizon* or *Frozen Choir*),
   switch Freeze on yourself.
+- The seed is drawn when a **preset is loaded** ("random seed on load"), not when the host restores a session: a
+  saved project keeps its seed. The engine runs freely from the load or the host's prepare, and does not restart at
+  the transport start. A bounce therefore equals a realtime pass only if both start right after loading (or after
+  the host re-prepared the plugin before the export, which depends on the host).
+- The pitch wheel bends MIDI and BOTH oscillators by +-2 semitones (BOTH only while a note is held). AUTO oscillators
+  ignore it. Pitch bend is also a matrix source.
+- Hover a slider for its name and value (tooltip). Double-click resets a slider to its default and the mouse wheel
+  works; there is no Shift fine-drag yet.
+- The plugin reports no tail (`getTailLengthSeconds` is 0), although the reverb decay can reach 60 s and Freeze holds
+  indefinitely. If your host cuts the tail when playback stops, keep the transport running; this is still to be
+  checked in a real host.
 - A tempo-synced LFO ignores the matrix target "Rate" of that LFO: with Sync on, the rate comes from the note value
   and the host tempo.
 - The oscillator readout of the played note does not show MIDI note 0.

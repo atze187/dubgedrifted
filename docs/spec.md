@@ -49,7 +49,7 @@ ursprünglichen Planung". Offen bleiben nur Punkte, die Hörtests oder einen ech
 ### Globale MIDI-Werte
 
 - Velocity, Aftertouch und Release Velocity gelten **global**, mit dem Wert der **zuletzt gespielten Note**. (Annahme, so umgesetzt.)
-- Pitch Bend wirkt nicht fest auf AUTO-Oszillatoren. Wer das möchte, routet Pitch Bend → Pitch über die Matrix.
+- **Pitch Bend (entschieden, gebaut):** Das Pitchrad ist fest auf **MIDI- und BOTH-Oszillatoren** verdrahtet, **±2 Halbtöne**, geglättet (wie die übrigen MIDI-Werte, am 16-Sample-Raster) und mit der Tonhöhe interpoliert. Bei BOTH gilt der Bend nur, solange eine Note gehalten wird (die Note ersetzt die feste Tonhöhe, der feste Ton klingt unverbogen); bei MIDI gilt er ab der ersten Note, auch in der Release-Fahne. **AUTO-Oszillatoren bleiben unberührt.** Zusätzlich bleibt Pitch Bend eine Matrix-Quelle (4.1) und wirkt dann zusätzlich zum festen Bend; wer ihn also auf einen Pitch routet, bendet doppelt (das ist gewollt, zum Beispiel für einen größeren Umfang).
 
 ### Tonhöhe der AUTO-Oszillatoren
 
@@ -74,7 +74,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 
 - Oszillatoren und Mixer stehen immer am Anfang. Output und Limiter stehen immer am Ende.
 - Die Reihenfolge wird im Preset gespeichert und **nicht moduliert**.
-- Umschalten mit kurzem Crossfade (etwa 50 bis 100 ms), Delay- und Hallfahnen laufen weiter.
+- Umschalten (**gebaut**): kein Crossfade, sondern ein **Ducking der Kette um 2 × 40 ms** (der Ausgang der Effektkette blendet in 40 ms auf 0 aus und nach dem Wechsel in 40 ms wieder ein); Delay- und Hallfahnen laufen weiter.
 - Reverb und Shimmer bleiben ein gemeinsamer Block (parallel).
 - Bedienung per Drag-and-Drop der vier Blöcke.
 - **Mixer (entschieden):** pro Oszillator Level, Pan und Mute (kein Solo). Level und Pan sind Matrix-Ziele (Pan ist eine Ergänzung gegenüber dem Konzept). Kein Mixer-Master, der Gesamtpegel läuft über Output-Volume.
@@ -111,7 +111,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 
 - **Entschieden: `dubgefahren/engine/TapeDelay.*` wird übernommen.**
   - Tape-Charakter, Zeit bis 10 s mit trägem Gleiten, Feedback 0 bis 110 % mit Soft-Clipper, Tone-Tiefpass (500 Hz bis 12 kHz), Wow/Flutter, Bandrauschen.
-  - Host-Sync-Notenwerte aus `FxParams` (13 Werte), kein Ping-Pong und kein Hochpass-Regler in Version 1.
+  - Host-Sync-Notenwerte: **gebaut ist die gesamte Liste der 36 Stufen** wie bei den LFOs (1/32 bis 64 Bars, normal, punktiert, Triole), nicht die 13 Werte aus `FxParams`. Die Delay-Zeit ist auf etwa **9,9 s** begrenzt: längere Notenwerte (zum Beispiel 8 Bars bei 120 BPM = 16 s) werden **stillschweigend auf diese Grenze geklemmt**. Kein Ping-Pong und kein Hochpass-Regler in Version 1. Die Liste ist Teil des gespeicherten Zustands (Index), siehe 7.3.
 - Anpassung: Zufallsgenerator aus dem Preset-Seed ableiten.
 - Matrix-Ziele: Time, Feedback, Wet/Dry, Filter (Tone), Mod Depth (Wow).
 
@@ -138,7 +138,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 | Quelle | Stand | Festlegung |
 |---|---|---|
 | LFO 1 bis 4 | Entschieden | Siehe 4.2. |
-| Drift | Annahme | **4 Instanzen**, langsamer Random Walk. Parameter: Rate, Range, Glättung. Wert bleibt in −1 bis +1 und klebt nicht an den Rändern. Eigener Zufallsstrom pro Instanz aus dem Preset-Seed. |
+| Drift | Annahme | **4 Instanzen**, langsamer Random Walk. Parameter: Rate, Range, Glättung. Wert bleibt in −1 bis +1 und klebt nicht an den Rändern. Eigener Zufallsstrom pro Instanz aus dem Preset-Seed. Als Matrix-Ziele gibt es nur **Rate und Range**; die Glättung (Smoothing) ist kein Ziel. |
 | Random | Annahme | **2 Instanzen**, wahlweise Sample & Hold (gestuft) oder geglättet (Slew). Takt über Hz oder Tempo Sync, optional per MIDI-Note getriggert. |
 | Envelope | Entschieden | **1 globale AHDSR**, legato (startet bei der ersten Note, triggert bei weiteren nicht neu), **kein Loop**. **Steuert fest den Pegel der Oszillatoren im Modus MIDI** und ist zusätzlich Matrix-Quelle. Läuft nur durch MIDI-Noten. Neu zu schreiben, die Envelope in `dubgefahren` kennt nur A und R. |
 | MIDI | Teilweise offen | Note, Velocity, Release Velocity, Aftertouch, Mod Wheel, Pitch Bend, frei zuweisbare CCs. **CC-Slots (entschieden):** 8 frei zuweisbare CC-Slots als Matrix-Quellen (CC 1 bis 127 wählbar, Mod Wheel hat eine eigene Quelle) mit **MIDI-Learn** (Klick auf "Learn", der nächste eingehende CC wird übernommen). CC-Werte werden mit etwa 10 ms geglättet. |
@@ -177,7 +177,7 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - **32 Slots**.
 - Pro Routing: Quelle, Ziel, **Amount von −100 % bis +100 %** (bipolar möglich).
 - Der **Amount eines Routings ist selbst modulierbar** (z. B. Mod Wheel regelt, wie stark ein LFO den Cutoff bewegt).
-- **Modulator auf Modulator** ist möglich. Daher gehören **LFO-Rate, -Depth und -Phase** (und Drift-Parameter) zu den Zielen. Das war im ursprünglichen Konzept nicht enthalten.
+- **Modulator auf Modulator** ist möglich. Daher gehören **LFO-Rate, -Depth und -Phase** (und Drift Rate und Range) zu den Zielen. Das war im ursprünglichen Konzept nicht enthalten.
 - Auswertung im **Kontrollraster** (etwa alle 16 Samples) mit Interpolation.
 
 **Ziele** (wie im Konzept):
@@ -191,7 +191,7 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 | Reverb | Size, Decay, Damping, Mix |
 | Shimmer | Amount, Mix, Feedback, Pitch Shift, Diffusion, Tone |
 | Output | Pan, Width, Volume |
-| Modulatoren (neu) | LFO Rate, Depth, Phase; Drift-Parameter |
+| Modulatoren (neu) | LFO Rate, Depth, Phase; Drift Rate und Range (nicht Smoothing) |
 
 **Wave Shape (entschieden):**
 - Bei Sine, Triangle, Saw und Square überblendet der Wert stufenlos durch die Reihe Sine → Triangle → Saw → Square.
@@ -211,7 +211,7 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - **Version 1:** Evolution entsteht durch **Modulation und Pitch-Drift**. Drift auf Pitch/Fine Tune lässt die Oszillatoren gegeneinander schweben.
 - **Später (nicht Teil von Version 1):** Ein **Note-Generator** (Skalen, Wahrscheinlichkeit, Intervalle), der sich über Pitch und Fine Tune in die Matrix einhängen kann.
 - **Start:** Ein Preset mit AUTO-Oszillatoren beginnt **sofort beim Laden und Abspielen**, ohne MIDI.
-- **Seed:** Jedes Preset speichert einen **festen Seed** für Drift, Random, Relative Randomness und das Delay-Rauschen. Das Ergebnis ist reproduzierbar, Echtzeit und Offline-Bounce stimmen überein. Optional gibt es einen Schalter "zufälliger Seed beim Laden".
+- **Seed (Entschieden, R20):** Jedes Preset speichert einen **festen Seed** für Drift, Random, Relative Randomness und das Delay-Rauschen. Die Engine **läuft frei** ab `prepareToPlay` bzw. ab dem Laden oder Wechseln eines Presets und wird **nicht** beim Transportstart neu gestartet (AUTO-Oszillatoren, Drift, LFOs ohne Host Lock, Random und Effektfahnen hängen davon ab, wie viele Samples seit dem Start verarbeitet wurden). Das Ergebnis ist daher **reproduzierbar ab dem Laden bzw. ab dem Preset-Wechsel mit demselben `prepare`**: Ein Offline-Bounce gleicht einem Echtzeit-Durchlauf nur dann, wenn beide direkt nach dem Laden (bzw. nach einem erneuten `prepare`) starten. Ob ein Host vor dem Export neu vorbereitet, hängt vom Host ab; ein Unterschied dort ist erwartetes Verhalten und kein Fehler des Seeds. Optional gibt es einen Schalter "zufälliger Seed beim Laden": Der neue Seed wird **beim Laden eines Presets** gezogen (`loadPreset`) und im Zustand gespeichert, **nicht**, wenn der Host eine Sitzung wiederherstellt (Projekt öffnen, Spur duplizieren, Undo): Dort bleibt der gespeicherte Seed.
 - **Pegelsicherheit:** Soft-Limiter am Ausgang, interne Feedback-Begrenzung in Delay und Shimmer.
 - **Kein** Morphing oder Snapshots zwischen Presets.
 
@@ -257,9 +257,9 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - Umordnen der Effektblöcke per Drag-and-Drop, Änderung erst beim Loslassen (Vorbild `FxList` und `FxOrder` in dubcycling).
 - Modulierte Regler zeigen den modulierten Wert live (heller Streifen auf dem Segmentregler). **Umgesetzt**, siehe 4.4: pro Ziel ein Streifen für alle 73 Ziele.
 - Scopes pro LFO, Drift und Random. Bei sehr langsamen Quellen ein Positionspunkt statt eines Verlaufs. UI-Timer etwa 30 Hz, Werte aus dem Audiothread über Atomics. **Umgesetzt**; die Positionspunkt-Darstellung gilt im Modulationsstreifen der Performance-Ansicht ebenso.
-- Reglerverhalten: Shift für fein, Doppelklick für Standardwert, Mausrad, Rate logarithmisch (im Sync-Modus Stufen).
+- Reglerverhalten: Doppelklick für Standardwert und Mausrad **gebaut** (JUCE-Standard), Rate logarithmisch (im Sync-Modus Stufen). **Offen (Backlog):** Shift für feines Ziehen ist **nicht umgesetzt** (JUCEs Slider hat das nicht von selbst); im Host prüfen, ob es fehlt.
 - Fenster skalierbar, Startgröße 1200 × 760, Grenzen **900 × 560 bis 1800 × 1400** (umgesetzt). Bei 900 × 560 überlappt nichts (per Test geprüft); wie es im Host aussieht, ist noch zu prüfen.
-- Kein Undo/Redo in Version 1. Tooltips mit Parametername und Wert.
+- Kein Undo/Redo in Version 1. **Tooltips (gebaut):** Der Editor besitzt ein `TooltipWindow` (Verzögerung 700 ms); jeder Parameterregler zeigt "Parametername: Wert" (derselbe Text wie im Wertefeld, auch auf dem Wertefeld selbst), dazu die Tooltips der Preset-Leiste, der Slots und der Effektliste.
 
 **Oszillator-Anzeige (entschieden, gebaut):** Tonhöhe in Halbtönen und Cent mit Notenname (C3 usw., bezogen auf den globalen Root). Bei MIDI und BOTH zusätzlich die aktuell gespielte Note (Notenname). **Einschränkung:** Die MIDI-Note 0 wird in dieser Anzeige nicht dargestellt (der Wert 0 bedeutet "keine Note"). Auf AUTO-Oszillatoren erscheint keine gespielte Note.
 
@@ -337,14 +337,18 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - **Sample-Rates:** 44,1 bis 192 kHz. Alle Zeitkonstanten in Sekunden statt in Samples. Getestet bei 44,1, 48 und 96 kHz.
 - **Latenz:** möglichst 0, dem Host wird keine gemeldet (der Shimmer arbeitet im Feedback eines Hallzweigs). (So umgesetzt.)
 - **Projektstruktur:** wie dubcycling (`engine/`, `plugin/`, `tests/`, `tools/`, `docs/`, `build.ps1` mit `configure`, `build`, `test`, `validate`, `all`, `CMakePresets.json` für Windows, macOS, Linux).
-- **CI:** `.github/workflows/build.yml` (Build und Tests bei jedem Push und Pull Request) und `release.yml`, beide auf allen drei Plattformen.
+- **CI:** `.github/workflows/build.yml` (Build, Tests, Steinberg-Validator und pluginval Stufe 5 bei jedem Push und Pull Request) und `release.yml` (dasselbe plus Paketieren und Veröffentlichen), beide auf allen drei Plattformen. Unter Linux laufen Validator und pluginval unter `xvfb-run`. **Ein Release ist alles oder nichts (Entschieden, R21):** der Job `publish` läuft nur, wenn alle drei Plattformen gebaut, getestet, validiert und verpackt wurden, und prüft, dass genau drei Archive vorliegen; ein gezieltes Teil-Release ist nicht vorgesehen (ein manueller Lauf erzeugt weiter die Archive als Workflow-Artefakte).
+- **Gespeicherter Vertrag (Entschieden):** Die Ganzzahlen der Modulationsquellen (`Source`, 26 Werte) und -ziele (`Target`, 73 Werte) stehen in Host-Zuständen und Bänken; die Choice-Parameter (Wellenform, Modus, LFO-Form, Random-Modus und die 36 Sync-Stufen von LFO, Random und Delay) speichern ihren Listenindex. Alle diese Listen sind **nur anhängen**: nie einfügen, umordnen oder umbenennen. Neue Ziele und Quellen kommen vor `Count`. `static_assert`s in `engine/ModIds.h` und Tests mit wörtlichen Ganzzahlen (`tests/plugin/test_ModContract.cpp`) halten das fest. Der Schlüssel-Text statt der Zahl bleibt eine mögliche spätere Änderung mit Rückfall auf Ganzzahlen.
 - **Tests:** Unit-Tests für die Engine-Bausteine (Filter, Delay, LFO, Matrix) und **Determinismus-Tests** (gleicher Seed liefert bit-genau dasselbe Audio, auch bei verschiedenen Puffergrößen).
 
 **Offen:**
 - Name und Branding (Prüfung von Marke und Domain liegt beim Projektinhaber).
 - **Hörtests:** Pegel, Klang und Entwicklung der 24 Werkspresets; Aliasing des Saturators bei starkem Drive (siehe 3.3); Glättung der Delay-Zeit-Modulation; die Startwerte der drei Drift-Regler.
 - **Host-Test:** Ableton Live (Laden, Preset-Wechsel, Automation, Speichern und Laden, Bounce-Vergleich, CPU im Host) und die SAVE-AS- und New-bank-Dialoge, die nur als Snapshots und per Test geprüft sind. Ablauf in `docs/host-test-checklist.md`.
-- **macOS und Linux:** Nur in der CI gebaut, getestet und validiert; ein Host-Test auf diesen Plattformen steht aus. Die ARM-Seite (Speicherordnung zwischen Audio- und UI-Thread; der Prozessor setzt einen Acquire-Zaun zwischen dem Lesen der Parameter und der Preset-Anforderung; auf x86 nicht prüfbar; auf der Schreibseite fehlt ein ausdrücklicher Release-Zaun) ist ungetestet.
+- **macOS und Linux:** Nur in der CI gebaut, getestet und validiert; ein Host-Test auf diesen Plattformen steht aus. Die ARM-Seite (Speicherordnung zwischen Audio- und UI-Thread; der Prozessor setzt einen Acquire-Zaun zwischen dem Lesen der Parameter und der Preset-Anforderung; auf x86 nicht prüfbar; auf der Schreibseite ersetzt JUCEs seq_cst-Parameter-Store den Release-Zaun, siehe Kommentar an `beginPresetSwitch`; auf ARM ungetestet) ist ungetestet.
+- **Tail-Länge (Offen):** `getTailLengthSeconds()` liefert **0**, obwohl der Hall bis 60 s ausklingt und Freeze unendlich hält. Ein Host, der den VST3-Tail für Render-Fahnen oder zum Abschalten ruhender Instrumente nutzt, könnte die Fahne abschneiden. Im Live-Host-Test prüfen (Checkliste, Abschnitt 5); falls nötig unendlichen Tail (`kInfiniteTail`) melden.
+- **Reglerfeeling (Offen):** Shift-Feinziehen fehlt (siehe 7.1); das Gefühl des Pitchrads (±2 Halbtöne, Glättung 2,5 ms) und die Tooltips im Host prüfen.
+- **Seed und Bounce (Offen, im Host zu klären):** ob Live vor dem Export neu vorbereitet (`prepare`); siehe 5 und Checkliste, Abschnitt 2.
 - **NKS:** nicht Teil von Version 1, geplant für danach (Lizenzprüfung, Preview-Audio, Seiten aus dem Metadatum).
 
 ---
@@ -367,3 +371,10 @@ Was beim Bauen anders wurde als im Ursprungstext (Details jeweils am Eintrag):
 12. **Gespielte Note** (7.1): MIDI-Note 0 wird in der Oszillator-Anzeige nicht gezeigt.
 13. **Rhythmic-Motion-Namen** (7.2): bei der Umsetzung gewählt.
 14. **CPU-Test** (7.3): mit `DD_CPU_BUDGET=1` geschaltet, in der CI nur informativ.
+15. **Delay-Sync** (3.4): alle 36 Stufen statt 13; Zeiten über etwa 9,9 s werden geklemmt.
+16. **Effektreihenfolge umschalten** (3): Ducking 2 × 40 ms statt Crossfade.
+17. **Drift-Ziele** (4.4): nur Rate und Range, nicht Smoothing.
+18. **Seed** (5): reproduzierbar ab Laden oder Preset-Wechsel, kein Neustart beim Transportstart; ein Bounce gleicht dem Echtzeit-Durchlauf nur bei gleichem Start nach `prepare`. Der Zufalls-Seed wird nur beim Laden eines Presets gezogen.
+19. **Pitch Bend** (2): fest ±2 Halbtöne auf MIDI/BOTH, AUTO nicht, zusätzlich Matrix-Quelle.
+20. **Regler** (7.1): Shift-Feinziehen nicht umgesetzt (Offen, Backlog); Tooltips gebaut.
+21. **Tail-Länge** (7): `getTailLengthSeconds` ist 0 (Offen, im Host prüfen).

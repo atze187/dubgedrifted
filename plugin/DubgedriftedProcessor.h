@@ -35,7 +35,8 @@ constexpr int kProcessorStateVersion = 1;
 // Seed: ein geladener Zustand (setStateInformation) startet die Engine neu (Engine::reseed am Anfang
 // des nächsten processBlock bzw. im nächsten prepareToPlay): gleiche Seeds und Noten ergeben
 // dasselbe Audio, Bypass und Reihenfolge des geladenen Zustands gelten sofort ohne Überblendung.
-// Mit randomSeedOnLoad bekommt der Zustand beim Laden einen neuen Seed (Message-Thread).
+// Mit randomSeedOnLoad bekommt der Zustand beim Laden eines Presets (loadPreset) einen neuen Seed (Message-Thread);
+// ein vom Host wiederhergestellter Zustand behaelt seinen gespeicherten Seed.
 //
 // Preset-Wechsel (loadPreset): Ausblenden über kPresetFadeSeconds mit eingefrorenen alten Parametern,
 // am Nullpunkt neue Parameter + Zustand + Engine::reseed, Einblenden über kPresetFadeSeconds. Die

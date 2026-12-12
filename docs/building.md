@@ -120,10 +120,11 @@ want the tool in your normal build.
 
 ## CI
 
-- `.github/workflows/build.yml` runs on every push and pull request on Windows, macOS and Linux: build, test, and on
-  Linux also the validator and pluginval; it uploads the `.vst3` bundle as an artifact and runs the CPU budget step
+- `.github/workflows/build.yml` runs on every push and pull request on Windows, macOS and Linux: build, test, the
+  Steinberg validator and pluginval (level 5) on every platform (on Linux both under `xvfb-run`); it uploads the `.vst3` bundle as an artifact and runs the CPU budget step
   described above (non-blocking).
 - `.github/workflows/release.yml` runs on `v*` tags (and manually): build, test, Steinberg validator and pluginval
   (level 5) on every platform, then packaging into `Dubgedrifted-<tag>-{win64,macos,linux}.zip` (bundle, `LICENSE`,
-  `README.md`) and publishing a GitHub release. A platform that fails does not stop the others from being published;
-  the workflow warns if fewer than three archives exist.
+  `README.md`) and publishing a GitHub release. A release is all or nothing: the `publish` job runs only when all
+  three platform builds succeeded and fails unless exactly three archives exist. A manual run (`workflow_dispatch`)
+  still produces the archives as workflow artifacts.
