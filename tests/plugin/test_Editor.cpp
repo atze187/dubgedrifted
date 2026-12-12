@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "plugin/DubgedriftedProcessor.h"
 #include "plugin/ui/Editor.h"
+#include "plugin/ui/ParamControls.h"
 #include "PluginTestUtil.h"
 
 using namespace dd;
@@ -159,4 +160,49 @@ TEST_CASE("editor can be created and destroyed 20 times without leaks", "[ui]")
     // Der JUCE-Leak-Detector meldet nicht freigegebene Objekte beim Beenden der Anwendung; ein Editor,
     // der noch am Prozessor hängt, würde hier bemerkt.
     CHECK(proc.getActiveEditor() == nullptr);
+}
+
+TEST_CASE("editor owns a tooltip window so that the tooltips show", "[ui][tooltip]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
+    auto& e = asEditor(ed);
+    int windows = 0;
+    for (auto* child : e.getChildren())
+        if (dynamic_cast<juce::TooltipWindow*>(child) != nullptr)
+            ++windows;
+    CHECK(windows == 1);
+    ed.reset(); // Abbau mit TooltipWindow ohne Absturz
+}
+
+TEST_CASE("param sliders show name and value as a tooltip", "[ui][tooltip]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    DubgedriftedProcessor proc;
+    auto& apvts = proc.parameters();
+    ui::ParamSlider cutoff(apvts, "dd.filter.cutoff", "Cutoff");
+    cutoff.setSize(240, 28);
+
+    const auto tip = cutoff.getTooltip();
+    INFO(tip);
+    CHECK(tip.containsIgnoreCase("cutoff"));
+    CHECK(tip.contains(cutoff.slider().getTextFromValue(cutoff.slider().getValue())));
+    // the slider itself and its value box show the same text
+    CHECK(cutoff.slider().getTooltip() == tip);
+    int boxes = 0;
+    for (auto* child : cutoff.slider().getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child))
+        {
+            CHECK(box->getTooltip() == tip);
+            ++boxes;
+        }
+    CHECK(boxes == 1);
+
+    // follows the value
+    cutoff.slider().setValue(500.0, juce::sendNotificationSync);
+    const auto moved = cutoff.getTooltip();
+    CHECK(moved != tip);
+    CHECK(moved.contains(cutoff.slider().getTextFromValue(500.0)));
+    CHECK(cutoff.slider().getTooltip() == moved);
 }

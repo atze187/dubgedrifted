@@ -43,6 +43,7 @@ public:
     juce::Component& presetBarSlot() { return presetBarSlot_; }
     PresetBar& presetBar() { return *presetBar_; }
     CpuMeter& cpuMeter() { return cpuMeter_; }
+    juce::TooltipWindow& tooltipWindow() { return tooltips_; }
     juce::TextButton& viewButton(View v) { return v == View::Edit ? editButton_ : performanceButton_; }
 
 private:
@@ -57,6 +58,9 @@ private:
     std::unique_ptr<EditView> editView_;
     juce::Component performanceContent_;
     std::unique_ptr<PerformanceView> performanceView_;
+    // Without a TooltipWindow JUCE never shows a tooltip. It is a child of the editor and declared last, so it
+    // goes first on destruction (it only watches the mouse; nothing else holds a pointer to it).
+    juce::TooltipWindow tooltips_{this, 700};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Editor)
 };

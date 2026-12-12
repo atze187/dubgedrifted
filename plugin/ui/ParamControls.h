@@ -18,7 +18,7 @@ namespace dd::ui {
 // A parameter that a matrix target modulates (dd::paramIdTarget) can show the modulated value as a light
 // stripe over the bar, from the set value to the modulated one: the owner feeds it with
 // setModulation() from its UI timer. Sliders of parameters that are not matrix targets ignore it.
-class ParamSlider final : public juce::Component
+class ParamSlider final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::String& caption);
@@ -32,6 +32,8 @@ public:
 
     juce::Slider& slider() { return slider_; }
     void resized() override;
+    // The tooltip (also on the slider and its value box) is "<parameter name>: <value text>", as displayed in the
+    // value box, and follows the value.
     void paintOverChildren(juce::Graphics& g) override;
 
     const juce::String& paramId() const { return id_; }
@@ -47,7 +49,10 @@ public:
     float stripeProportion() const { return stripePos_; }
 
 private:
+    void updateTooltip();
+
     juce::String id_;
+    juce::String name_;
     std::optional<Target> target_;
     bool stripe_ = false;
     float stripePos_ = 0.0f;

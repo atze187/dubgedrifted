@@ -49,8 +49,27 @@ ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::
             return v.has_value() ? *v : slider_.getValue();
         };
         slider_.updateText();
+        name_ = p->getName(64);
     }
     target_ = paramIdTarget(id);
+    if (name_.isEmpty())
+        name_ = caption;
+    // the attachment listens to the slider; onValueChange is free for the tooltip text
+    slider_.onValueChange = [this] { updateTooltip(); };
+    updateTooltip();
+}
+
+void ParamSlider::updateTooltip()
+{
+    const auto tip = name_ + ": " + slider_.getTextFromValue(slider_.getValue());
+    if (tip == getTooltip())
+        return;
+    setTooltip(tip);
+    slider_.setTooltip(tip);
+    // the value box got a snapshot of the tooltip when it was made; a Label cannot compute it
+    for (auto* child : slider_.getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child))
+            box->setTooltip(tip);
 }
 
 void forEachParamSlider(juce::Component& root, const std::function<void(ParamSlider&)>& fn)
@@ -126,6 +145,11 @@ void ParamSlider::resized()
     for (auto* child : slider_.getChildren())
         if (auto* box = dynamic_cast<juce::Label*>(child))
             box->setBorderSize(juce::BorderSize<int>(0, 2, 0, 2));
+    // setTextBoxStyle may have made a new value box
+    const auto tip = getTooltip();
+    for (auto* child : slider_.getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child))
+            box->setTooltip(tip);
 }
 
 ParamToggle::ParamToggle(juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::String& text)
