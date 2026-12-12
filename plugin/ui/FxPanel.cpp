@@ -72,7 +72,7 @@ void FxPanel::build()
     }
 
     auto& f = groups_[0];
-    addCombo(f, "filter.type");
+    addSlider(f, "filter.type", "Type"); // a 0..1 morph, not a choice: a combo would have no items
     addSlider(f, "filter.cutoff", "Cutoff");
     addSlider(f, "filter.resonance", "Resonance");
     addSlider(f, "filter.drive", "Drive");

@@ -129,7 +129,7 @@ void OscPanel::paint(juce::Graphics& g)
 {
     for (const auto& s : strips_)
     {
-        const auto r = s.name.getBounds().getUnion(s.sliders[5]->getBounds()).expanded(4, 3);
+        const auto r = s.name.getBounds().getUnion(s.sliders[5]->getBounds()).expanded(3, 2);
         g.setColour(panel::kStrip);
         g.fillRect(r);
         g.setColour(panel::kEdge);
@@ -139,15 +139,20 @@ void OscPanel::paint(juce::Graphics& g)
 
 void OscPanel::resized()
 {
-    const int gap = 6;
+    // Each strip is two lines: waveform/mode/mute/readouts on top, the six captioned sliders below. The
+    // lower line never gets less than a captioned slider needs; the upper one takes the rest.
+    const int gap = getHeight() >= 320 ? 6 : 3;
     const int stripH = (getHeight() - gap * (kNumOsc - 1)) / kNumOsc;
-    const int line1 = std::max(16, (stripH - 10) * 2 / 5);
+    constexpr int pad = 2;
+    const int inner = stripH - 2 * pad;
+    const int line2 = std::max(ParamSlider::kMinHeight, inner - std::clamp((inner - 3) * 2 / 5, 17, 30) - 1);
+    const int line1 = std::max(8, inner - line2 - 1);
     for (int o = 0; o < kNumOsc; ++o)
     {
         auto& s = strips_[idx(o)];
-        auto area = juce::Rectangle<int>(4, o * (stripH + gap) + 4, getWidth() - 8, stripH - 8);
+        auto area = juce::Rectangle<int>(4, o * (stripH + gap) + pad, getWidth() - 8, inner);
         auto top = area.removeFromTop(line1);
-        area.removeFromTop(3);
+        area.removeFromTop(1);
 
         s.name.setBounds(top.removeFromLeft(kCaptionW));
         s.wave->setBounds(top.removeFromLeft(86));
@@ -166,7 +171,7 @@ void OscPanel::resized()
         std::vector<juce::Component*> items;
         for (auto& sl : s.sliders)
             items.push_back(sl.get());
-        layoutGrid(area, items, 6, area.getHeight(), 8);
+        layoutGrid(area, items, 6, area.getHeight(), 6);
     }
 }
 

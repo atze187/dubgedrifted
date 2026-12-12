@@ -12,7 +12,8 @@
 namespace dd::ui {
 
 // A captioned LED-segment slider bound to one parameter (SliderAttachment). A parameter whose range
-// is symmetric around zero (shape, pan, ...) is drawn bipolar. The value text comes from the parameter.
+// is symmetric around zero (shape, pan, ...) is drawn bipolar. The value text (units, decimals) comes from the parameter's display kind (ParamText.h) and is parsed back
+// when typed.
 //
 // A parameter that a matrix target modulates (dd::paramIdTarget) can show the modulated value as a light
 // stripe over the bar, from the set value to the modulated one: the owner feeds it with
@@ -21,6 +22,13 @@ class ParamSlider final : public juce::Component
 {
 public:
     ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::String& caption);
+
+    // Smallest height at which caption and slider do not overlap.
+    static constexpr int kMinHeight = 24;
+    static constexpr int kCaptionH = 10;
+    static constexpr int kTextBoxH = 14;
+    static constexpr int kTextBoxW = 64;
+    static constexpr int kTextBoxMinW = 50;
 
     juce::Slider& slider() { return slider_; }
     void resized() override;

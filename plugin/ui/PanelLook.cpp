@@ -59,6 +59,13 @@ juce::Font PanelLook::getTextButtonFont(juce::TextButton&, int buttonHeight)
     return juce::Font(panel::mono(std::min(11.0f, static_cast<float>(buttonHeight) * 0.6f)));
 }
 
+juce::Label* PanelLook::createSliderTextBox(juce::Slider& slider)
+{
+    auto* label = juce::LookAndFeel_V4::createSliderTextBox(slider);
+    label->setBorderSize(juce::BorderSize<int>(0, 2, 0, 2));
+    return label;
+}
+
 void PanelLook::drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPos,
                                  float minSliderPos, float maxSliderPos, juce::Slider::SliderStyle style,
                                  juce::Slider& slider)

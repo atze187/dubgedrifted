@@ -9,7 +9,8 @@ namespace dd::ui {
 
 namespace {
 constexpr int kGraphGap = 12;       // minimum gap between the graphs (at scale 1)
-constexpr int kStripH = 74;
+constexpr int kStripMaxH = 190;     // the modulation strip grows with the free height up to this (scale 1)
+constexpr int kCtrlH = 116;         // compact control row at scale 1 (title + two rows)
 constexpr int kTitleH = 16;
 constexpr int kSectionGap = 8;
 constexpr int kReadH = 30;          // scope readouts at scale 1, same as VectorScope::readoutHeight()
@@ -194,7 +195,7 @@ void PerformanceView::resized()
     const int graphsW = 90 * kCellPitch * 2 + 36 * kCellPitch + 2 * kGraphGap;
     const int graphsH = 36 * kCellPitch + kReadH;
     const float byWidth = static_cast<float>(area.getWidth()) / static_cast<float>(graphsW);
-    const float byHeight = 0.42f * static_cast<float>(area.getHeight()) / static_cast<float>(graphsH);
+    const float byHeight = 0.5f * static_cast<float>(area.getHeight()) / static_cast<float>(graphsH);
     cellScale_ = std::clamp(std::min(byWidth, byHeight), 0.5f, 1.6f);
     spectrum_.setCellScale(cellScale_);
     spectrogram_.setCellScale(cellScale_);
@@ -207,38 +208,55 @@ void PerformanceView::resized()
     spectrogram_.setBounds(w1 + gap, 0, w2, spectrogram_.grid().height());
     scope_.setBounds(w1 + w2 + 2 * gap, 0, w3, rowH);
 
-    auto rest = area.withTrimmedTop(rowH + kSectionGap);
-    strip_.setBounds(rest.removeFromTop(kStripH));
-    rest.removeFromTop(kSectionGap);
+    // Below the graphs: the modulation strip right under them, the control row at the bottom. The strip
+    // takes the height the compact control row leaves, up to a maximum; anything beyond that stays as
+    // air between the two.
+    const float f = std::clamp(cellScale_, 0.8f, 1.6f);
+    const int sGap = juce::roundToInt(kSectionGap * f);
+    const int below = std::max(0, area.getHeight() - rowH - sGap);
+    const int ctrlH = std::min(below / 2, juce::roundToInt(kCtrlH * f));
+    const int stripH = std::clamp(below - ctrlH - sGap, 0, juce::roundToInt(kStripMaxH * f));
+    strip_.setBounds(0, rowH + sGap, area.getWidth(), std::max(stripH, 0));
+    auto rest = area.withTrimmedTop(area.getHeight() - ctrlH);
 
-    // three groups: sliders (3 x 2 grid), oscillator modes, bypass
-    const int wMix = rest.getWidth() * 3 / 5, wOsc = rest.getWidth() / 5;
+    // three groups: sliders (3 x 2 grid), oscillator modes (2 x 2), bypass (2 x 2)
+    const int wMix = rest.getWidth() / 2, wOsc = rest.getWidth() * 28 / 100;
     groupBounds_[0] = rest.removeFromLeft(wMix);
-    rest.removeFromLeft(kSectionGap);
-    groupBounds_[1] = rest.removeFromLeft(wOsc - kSectionGap);
-    rest.removeFromLeft(kSectionGap);
+    rest.removeFromLeft(sGap);
+    groupBounds_[1] = rest.removeFromLeft(wOsc - sGap);
+    rest.removeFromLeft(sGap);
     groupBounds_[2] = rest;
 
-    auto mix = groupBounds_[0].reduced(6).withTrimmedTop(kTitleH);
+    const auto inner = [](juce::Rectangle<int> g) { return g.reduced(6, 4).withTrimmedTop(kTitleH - 2); };
+    auto mix = inner(groupBounds_[0]);
     std::vector<juce::Component*> items;
-    for (auto& s : sliders_)
-        items.push_back(s.get());
+    for (auto& sl : sliders_)
+        items.push_back(sl.get());
     items.push_back(freeze_.get());
-    layoutGrid(mix, items, 3, std::min(40, mix.getHeight() / 2 - 4), 8);
+    const int mixRowH = (mix.getHeight() - 6) / 2;
+    layoutGrid(mix, items, 3, mixRowH, 6);
+    freeze_->setBounds(freeze_->getBounds().withTrimmedTop(std::max(0, mixRowH - 24)));
 
-    auto osc = groupBounds_[1].reduced(6).withTrimmedTop(kTitleH);
-    const int oscRow = std::min(30, osc.getHeight() / 4);
+    auto osc = inner(groupBounds_[1]);
+    const int oscRowH = (osc.getHeight() - 6) / 2;
+    const int oscColW = (osc.getWidth() - 8) / 2;
     for (std::size_t o = 0; o < 4; ++o)
     {
-        auto row = osc.removeFromTop(oscRow);
-        modeLabels_[o].setBounds(row.removeFromLeft(42));
-        modes_[o]->setBounds(row.reduced(0, 2));
+        const int col = static_cast<int>(o) % 2, row = static_cast<int>(o) / 2;
+        auto cell = juce::Rectangle<int>(osc.getX() + col * (oscColW + 8), osc.getY() + row * (oscRowH + 6), oscColW, oscRowH);
+        modeLabels_[o].setBounds(cell.removeFromLeft(std::min(38, cell.getWidth() / 3)));
+        modes_[o]->setBounds(cell.withSizeKeepingCentre(cell.getWidth(), std::min(cell.getHeight(), 26)));
     }
 
-    auto byp = groupBounds_[2].reduced(6).withTrimmedTop(kTitleH);
-    const int bypRow = std::min(30, byp.getHeight() / 4);
-    for (auto& b : bypass_)
-        b->setBounds(byp.removeFromTop(bypRow).reduced(0, 2));
+    auto byp = inner(groupBounds_[2]);
+    const int bypRowH = (byp.getHeight() - 6) / 2;
+    const int bypColW = (byp.getWidth() - 6) / 2;
+    for (std::size_t b = 0; b < 4; ++b)
+    {
+        const int col = static_cast<int>(b) % 2, row = static_cast<int>(b) / 2;
+        bypass_[b]->setBounds(byp.getX() + col * (bypColW + 6), byp.getY() + row * (bypRowH + 6), bypColW,
+                              std::min(bypRowH, 28));
+    }
 }
 
 } // namespace dd::ui

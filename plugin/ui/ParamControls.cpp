@@ -4,6 +4,7 @@
 #include <cmath>
 #include "plugin/TargetParams.h"
 #include "plugin/ui/PanelLook.h"
+#include "plugin/ui/ParamText.h"
 #include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
@@ -25,7 +26,7 @@ ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::
     addAndMakeVisible(caption_);
 
     slider_.setSliderStyle(juce::Slider::LinearHorizontal);
-    slider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 54, 16);
+    slider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, kTextBoxW, kTextBoxH);
     slider_.setColour(juce::Slider::trackColourId, panel::kAccent);
     slider_.setColour(juce::Slider::backgroundColourId, panel::kEdge);
     slider_.setColour(juce::Slider::thumbColourId, panel::kText);
@@ -38,6 +39,17 @@ ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::
     addAndMakeVisible(slider_);
     attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, id, slider_);
     id_ = id;
+    if (const auto* p = dynamic_cast<const juce::RangedAudioParameter*>(apvts.getParameter(id)))
+    {
+        // units and decimals per kind of parameter; the text box parses what it prints
+        const auto text = sliderTextFor(displayKindFor(id, p->getLabel()), p->getLabel(), p->getNormalisableRange().interval);
+        slider_.textFromValueFunction = text.toText;
+        slider_.valueFromTextFunction = [this, fromText = text.fromText](const juce::String& s) {
+            const auto v = fromText(s);
+            return v.has_value() ? *v : slider_.getValue();
+        };
+        slider_.updateText();
+    }
     target_ = paramIdTarget(id);
 }
 
@@ -104,9 +116,16 @@ void ParamSlider::paintOverChildren(juce::Graphics& g)
 void ParamSlider::resized()
 {
     auto r = getLocalBounds();
-    const int capH = std::min(11, r.getHeight() / 2);
+    const int capH = std::min(kCaptionH, r.getHeight() / 2);
     caption_.setBounds(r.removeFromTop(capH));
     slider_.setBounds(r);
+    // the value box takes what the bar can spare (a bar keeps at least ~36 px), up to its full width
+    const int boxW = std::clamp(r.getWidth() - 36, kTextBoxMinW, kTextBoxW);
+    slider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, boxW, std::min(kTextBoxH, std::max(10, r.getHeight())));
+    // thin side border on the value box, also when the slider was made before it had the panel look
+    for (auto* child : slider_.getChildren())
+        if (auto* box = dynamic_cast<juce::Label*>(child))
+            box->setBorderSize(juce::BorderSize<int>(0, 2, 0, 2));
 }
 
 ParamToggle::ParamToggle(juce::AudioProcessorValueTreeState& apvts, const juce::String& id, const juce::String& text)

@@ -6,7 +6,7 @@
 namespace dd::ui {
 
 namespace {
-constexpr int kTabH = 20;
+constexpr int kTabH = 18;
 constexpr int kRowH = 30;
 
 const char* const kTabNames[ModPanel::kNumTabs] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "DRIFT", "RANDOM", "ENV"};
@@ -164,49 +164,57 @@ void ModPanel::layoutPage(Tab t, juce::Rectangle<int> area)
     auto& p = pages_[static_cast<std::size_t>(t)];
     auto ctl = [&p](std::size_t i) { return p.controls[i].get(); };
     const auto ti = static_cast<int>(t);
+    // Rows shrink with the panel (never below what a captioned slider needs); the panel is only
+    // guaranteed kMinPageH of height for a page.
+    const int gap = area.getHeight() >= 106 ? 8 : 4;
     if (ti <= 3)
     {
         scopes_[static_cast<std::size_t>(ti)].setBounds(area.removeFromLeft(std::max(120, area.getWidth() * 3 / 10)));
         area.removeFromLeft(10);
         // shape, rate, sync, division / hostLock, retrigger, depth, phase / three drifts
-        const int gap = 8;
-        auto row1 = area.removeFromTop(kRowH);
+        const int rowH = std::clamp((area.getHeight() - 2 * gap) / 3, ParamSlider::kMinHeight, kRowH);
+        const int trim = std::clamp(rowH - 20, 0, 10); // combos and toggles are 20 high at most
+        auto row1 = area.removeFromTop(rowH);
         area.removeFromTop(gap);
-        auto row2 = area.removeFromTop(kRowH);
+        auto row2 = area.removeFromTop(rowH);
         area.removeFromTop(gap);
-        auto row3 = area.removeFromTop(kRowH);
+        auto row3 = area.removeFromTop(rowH);
         const int w1 = row1.getWidth();
-        ctl(0)->setBounds(row1.removeFromLeft(w1 * 2 / 10).withTrimmedTop(10));
+        ctl(0)->setBounds(row1.removeFromLeft(w1 * 2 / 10).withTrimmedTop(trim));
         row1.removeFromLeft(gap);
         ctl(1)->setBounds(row1.removeFromLeft(w1 * 4 / 10));
         row1.removeFromLeft(gap);
-        ctl(2)->setBounds(row1.removeFromLeft(w1 / 12).withTrimmedTop(10));
+        ctl(2)->setBounds(row1.removeFromLeft(w1 / 12).withTrimmedTop(trim));
         row1.removeFromLeft(gap);
-        ctl(3)->setBounds(row1.withTrimmedTop(10));
+        ctl(3)->setBounds(row1.withTrimmedTop(trim));
         const int w2 = row2.getWidth();
-        ctl(4)->setBounds(row2.removeFromLeft(w2 / 6).withTrimmedTop(10));
+        ctl(4)->setBounds(row2.removeFromLeft(w2 / 6).withTrimmedTop(trim));
         row2.removeFromLeft(gap);
-        ctl(5)->setBounds(row2.removeFromLeft(w2 / 6).withTrimmedTop(10));
+        ctl(5)->setBounds(row2.removeFromLeft(w2 / 6).withTrimmedTop(trim));
         row2.removeFromLeft(gap);
-        layoutGrid(row2, {ctl(6), ctl(7)}, 2, kRowH, gap);
-        layoutGrid(row3, {ctl(8), ctl(9), ctl(10)}, 3, kRowH, gap);
+        layoutGrid(row2, {ctl(6), ctl(7)}, 2, rowH, gap);
+        layoutGrid(row3, {ctl(8), ctl(9), ctl(10)}, 3, rowH, gap);
     }
     else if (t == Tab::Drift)
     {
         const int rowH = std::min(kRowH + 6, area.getHeight() / 4);
+        const int ctlH = std::min(kRowH, rowH);
         for (int i = 0; i < 4; ++i)
         {
             auto r = area.removeFromTop(rowH);
-            rowLabels_[static_cast<std::size_t>(i)].setBounds(r.removeFromLeft(70));
+            rowLabels_[static_cast<std::size_t>(i)].setBounds(r.removeFromLeft(70).withHeight(std::min(16, rowH)));
             driftScope(i).setBounds(r.removeFromLeft(std::max(100, r.getWidth() / 4)).reduced(0, 2));
             r.removeFromLeft(10);
             const auto base = static_cast<std::size_t>(i) * 3;
-            layoutGrid(r.withHeight(kRowH), {ctl(base), ctl(base + 1), ctl(base + 2)}, 3, kRowH, 8);
+            layoutGrid(r.withHeight(ctlH), {ctl(base), ctl(base + 1), ctl(base + 2)}, 3, ctlH, 8);
         }
     }
     else if (t == Tab::Random)
     {
         const int rowH = std::min(kRowH * 2 + 6, area.getHeight() / 2);
+        const int lineGap = rowH >= 2 * kRowH + 4 ? 4 : 0;
+        const int lineH = std::min(kRowH, (rowH - lineGap) / 2);
+        const int trim = std::clamp(lineH - 20, 0, 10);
         for (int i = 0; i < 2; ++i)
         {
             auto r = area.removeFromTop(rowH);
@@ -214,37 +222,38 @@ void ModPanel::layoutPage(Tab t, juce::Rectangle<int> area)
             randomScope(i).setBounds(r.removeFromLeft(std::max(100, r.getWidth() / 4)).reduced(0, 2));
             r.removeFromLeft(10);
             const auto b = static_cast<std::size_t>(i) * 6;
-            auto top = r.removeFromTop(kRowH);
-            r.removeFromTop(4);
-            ctl(b)->setBounds(top.removeFromLeft(top.getWidth() / 5).withTrimmedTop(10));
+            auto top = r.removeFromTop(lineH);
+            r.removeFromTop(lineGap);
+            ctl(b)->setBounds(top.removeFromLeft(top.getWidth() / 5).withTrimmedTop(trim));
             top.removeFromLeft(8);
             ctl(b + 1)->setBounds(top.removeFromLeft(top.getWidth() * 2 / 3));
             top.removeFromLeft(8);
-            ctl(b + 2)->setBounds(top.withTrimmedTop(10));
-            auto bottom = r.removeFromTop(kRowH);
-            ctl(b + 3)->setBounds(bottom.removeFromLeft(bottom.getWidth() / 5).withTrimmedTop(10));
+            ctl(b + 2)->setBounds(top.withTrimmedTop(trim));
+            auto bottom = r.removeFromTop(lineH);
+            ctl(b + 3)->setBounds(bottom.removeFromLeft(bottom.getWidth() / 5).withTrimmedTop(trim));
             bottom.removeFromLeft(8);
             ctl(b + 4)->setBounds(bottom.removeFromLeft(bottom.getWidth() * 2 / 3));
             bottom.removeFromLeft(8);
-            ctl(b + 5)->setBounds(bottom.withTrimmedTop(10));
+            ctl(b + 5)->setBounds(bottom.withTrimmedTop(trim));
         }
     }
     else
     {
         scopes_[10].setBounds(area.removeFromLeft(std::max(120, area.getWidth() * 3 / 10)));
         area.removeFromLeft(10);
-        layoutGrid(area, {ctl(0), ctl(1), ctl(2), ctl(3), ctl(4)}, 2, kRowH, 8);
+        const int rowH = std::clamp((area.getHeight() - 2 * gap) / 3, ParamSlider::kMinHeight, kRowH);
+        layoutGrid(area, {ctl(0), ctl(1), ctl(2), ctl(3), ctl(4)}, 2, rowH, gap);
     }
 }
 
 void ModPanel::resized()
 {
-    auto area = getLocalBounds().reduced(6);
+    auto area = getLocalBounds().reduced(6, 4);
     auto tabs = area.removeFromTop(kTabH);
     const int w = tabs.getWidth() / kNumTabs;
     for (auto& b : tabButtons_)
         b->setBounds(tabs.removeFromLeft(w).reduced(1, 0));
-    area.removeFromTop(8);
+    area.removeFromTop(4);
     layoutPage(tab_, area);
 }
 

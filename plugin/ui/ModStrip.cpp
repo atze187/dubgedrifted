@@ -62,7 +62,8 @@ void ModStrip::layoutTiles()
 {
     const int n = activeCount();
     int slot = 0;
-    const int w = n > 0 ? std::min(kMaxTileW, (getWidth() - (n - 1) * kGap) / n) : 0;
+    const int maxW = std::max(kMaxTileW, getHeight() * 5 / 4); // tiles grow with a taller strip
+    const int w = n > 0 ? std::min(maxW, (getWidth() - (n - 1) * kGap) / n) : 0;
     for (int i = 0; i < kNumTiles; ++i)
     {
         const auto k = static_cast<std::size_t>(i);

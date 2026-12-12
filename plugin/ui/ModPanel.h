@@ -23,6 +23,8 @@ class ModPanel final : public juce::Component
 public:
     enum class Tab { Lfo1, Lfo2, Lfo3, Lfo4, Drift, Random, Env };
     static constexpr int kNumTabs = 7;
+    // Height at which every page (also four drift rows and two random rows) lays out without overlap.
+    static constexpr int kMinHeight = 136;
     static constexpr double kAssumedBpm = ui::kAssumedBpm;
 
     explicit ModPanel(juce::AudioProcessorValueTreeState& apvts);

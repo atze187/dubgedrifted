@@ -59,7 +59,7 @@ public:
     static constexpr int kAllTab = 4;
     static constexpr int kNumTabs = 5;
     static constexpr int kRowHeight = 20;
-    static constexpr int kTabHeight = 24;
+    static constexpr int kTabHeight = 22;
 
     explicit MatrixPanel(DubgedriftedProcessor& processor);
     ~MatrixPanel() override;

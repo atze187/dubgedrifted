@@ -41,6 +41,8 @@ public:
                               bool down) override;
     juce::Font getTextButtonFont(juce::TextButton&, int buttonHeight) override;
     int getSliderThumbRadius(juce::Slider&) override { return 0; }
+    // Value boxes with a thin side border (the default leaves less than 40 px of text in a 54 px box).
+    juce::Label* createSliderTextBox(juce::Slider& slider) override;
     void drawLinearSlider(juce::Graphics& g, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                           float maxSliderPos, juce::Slider::SliderStyle style, juce::Slider& slider) override;
 };

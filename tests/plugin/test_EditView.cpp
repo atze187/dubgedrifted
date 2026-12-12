@@ -345,7 +345,7 @@ TEST_CASE("edit view writes order and bypass to the plugin state", "[ui][editvie
     ui::EditView view(proc);
     view.setSize(1184, 744);
     auto& list = view.fxList();
-    CHECK(view.fxPanel().shownBlock() == std::nullopt);
+    CHECK(view.fxPanel().shownBlock() == FxBlock::Filter); // the first block is preselected
 
     list.pressAt(gripOf(list, 0));
     list.dragTo(gripOf(list, 3).translated(0.0f, 10.0f));

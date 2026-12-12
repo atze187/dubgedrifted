@@ -42,6 +42,8 @@ target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/PanelLook.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/CpuMeter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/CpuMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/ParamText.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/ParamText.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ParamControls.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ParamControls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/ModScope.h
