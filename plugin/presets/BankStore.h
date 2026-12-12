@@ -56,15 +56,24 @@ public:
     static std::vector<Bank> factoryBanks(const juce::String& json);
 
     juce::File root() const;
+    // Wahr für einen Namen, den eine Nutzerbank tragen darf (bankNameProblem ohne Liste: portabel, kein
+    // "." / "..", keine Pfadtrenner, nicht der reservierte Name der Werksbank).
+    static bool isUsableBankName(const juce::String& bank);
+    // <root>/<bank>; für einen unbrauchbaren Namen (siehe isUsableBankName) ein leeres juce::File().
+    // Alle Methoden unten prüfen den Namen zuerst: ein unbrauchbarer Name fasst nie eine Datei an
+    // (readBank: leeres Ergebnis, loadPreset/savePreset/deletePreset: InvalidName).
     juce::File bankDir(const juce::String& bank) const;
 
-    // Ordner unter root(), die eine bank.json enthalten, alphabetisch (ohne Beachtung der Schreibweise).
+    // Ordner unter root(), die eine bank.json enthalten und einen brauchbaren Namen tragen (ein Ordner
+    // "Factory" in jeder Schreibweise wird nicht gelistet: der Name gehört der Werksbank),
+    // alphabetisch (ohne Beachtung der Schreibweise).
     juce::StringArray listBanks() const;
 
     // Prüft bankNameProblem; ein Name, den schon ein Ordner oder eine Datei in root() trägt, ist vergeben.
     // Legt den Ordner und eine bank.json ohne Presets an.
     Result createBank(const juce::String& name);
 
+    // Eine bank.json über kMaxBankJsonBytes (BankArchive.h) wird nicht gelesen und gilt als beschädigt.
     BankParseResult readBank(const juce::String& bank) const;
 
     // Liest bank.json neu, säubert das Preset (sanitizePreset), prüft den Namen und ersetzt bank.json
@@ -85,6 +94,8 @@ public:
     // Fehler für eine bank.json, die fehlt (BankMissing), zu neu (BankTooNew) oder beschädigt
     // (BankUnreadable) ist; None, wenn parsed eine Bank enthält.
     static Result checkParsed(const juce::File& bankFile, const BankParseResult& parsed);
+    // checkParsed für die Bank dieses Namens; InvalidName für einen unbrauchbaren Namen.
+    Result checkBank(const juce::String& bank, const BankParseResult& parsed) const;
 
 private:
     juce::File rootDir;

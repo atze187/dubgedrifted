@@ -1,4 +1,5 @@
 #include "plugin/presets/BankStore.h"
+#include "plugin/presets/BankArchive.h"
 #include <algorithm>
 
 namespace dd {
@@ -32,7 +33,7 @@ bool writeAtomically(const juce::File& target, const juce::String& content)
 BankStore::Result readForWrite(const BankStore& store, const juce::String& bank, BankParseResult& parsed)
 {
     parsed = store.readBank(bank);
-    if (auto r = BankStore::checkParsed(store.bankDir(bank).getChildFile(kBankFile), parsed); !r.ok())
+    if (auto r = store.checkBank(bank, parsed); !r.ok())
         return r;
     if (parsed.bank->readOnly)
         return fail(BankStore::Error::ReadOnly, text("The bank is read-only."));
@@ -79,13 +80,25 @@ std::vector<Bank> BankStore::factoryBanks(const juce::String& json)
 
 juce::File BankStore::root() const { return rootDir; }
 
-juce::File BankStore::bankDir(const juce::String& bank) const { return rootDir.getChildFile(bank); }
+bool BankStore::isUsableBankName(const juce::String& bank) { return bankNameProblem(bank, {}).isEmpty(); }
+
+juce::File BankStore::bankDir(const juce::String& bank) const
+{
+    return isUsableBankName(bank) ? rootDir.getChildFile(bank) : juce::File();
+}
+
+BankStore::Result BankStore::checkBank(const juce::String& bank, const BankParseResult& parsed) const
+{
+    if (!isUsableBankName(bank))
+        return fail(Error::InvalidName, text("The bank name is not valid."));
+    return checkParsed(bankDir(bank).getChildFile(kBankFile), parsed);
+}
 
 juce::StringArray BankStore::listBanks() const
 {
     juce::StringArray banks;
     for (auto& dir : rootDir.findChildFiles(juce::File::findDirectories, false))
-        if (dir.getChildFile(kBankFile).existsAsFile())
+        if (isUsableBankName(dir.getFileName()) && dir.getChildFile(kBankFile).existsAsFile())
             banks.add(dir.getFileName());
     banks.sort(true);
     return banks;
@@ -106,9 +119,13 @@ BankStore::Result BankStore::createBank(const juce::String& name)
 
 BankParseResult BankStore::readBank(const juce::String& bank) const
 {
+    if (!isUsableBankName(bank))
+        return {};
     const auto file = bankDir(bank).getChildFile(kBankFile);
     if (!file.existsAsFile())
         return {};
+    if (file.getSize() > kMaxBankJsonBytes)
+        return { std::nullopt, false, 0 }; // wie beschädigt: nie in den Speicher laden (Message-Thread)
     return bankFromJson(file.loadFileAsString());
 }
 
@@ -162,7 +179,7 @@ BankStore::LoadedPreset BankStore::loadPreset(const juce::String& bank, const ju
 {
     LoadedPreset loaded;
     const auto parsed = readBank(bank);
-    if (loaded.result = checkParsed(bankDir(bank).getChildFile(kBankFile), parsed); !loaded.result.ok())
+    if (loaded.result = checkBank(bank, parsed); !loaded.result.ok())
         return loaded;
 
     const auto name = sanitizeName(presetName, kMaxPresetNameLength);

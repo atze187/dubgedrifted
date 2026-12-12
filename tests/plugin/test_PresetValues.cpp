@@ -1,4 +1,5 @@
 // capturePreset / applyPresetValues: der Klang eines Prozessors als Preset und zurück.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
@@ -203,9 +204,13 @@ TEST_CASE("applying unknown ids and non-finite values is harmless", "[preset][va
     Fixture fx;
     DubgedriftedProcessor p;
     configure(p);
-    const auto cutoffBefore = rawValue(p, "dd.filter.cutoff");
-    const auto reverbBefore = rawValue(p, "dd.reverb.mix");
-    const auto volumeBefore = rawValue(p, "dd.output.volume");
+    const auto defaultOf = [&p](const char* id) {
+        const auto* param = p.parameters().getParameter(id);
+        return static_cast<double>(param->convertFrom0to1(param->getDefaultValue()));
+    };
+    REQUIRE(rawValue(p, "dd.filter.cutoff") != Catch::Approx(defaultOf("dd.filter.cutoff")));
+    REQUIRE(rawValue(p, "dd.reverb.mix") != Catch::Approx(defaultOf("dd.reverb.mix")));
+    REQUIRE(rawValue(p, "dd.output.volume") != Catch::Approx(defaultOf("dd.output.volume")));
 
     Preset hostile;
     auto params = parametersWith({}, "dd.does.not.exist", 1.0);
@@ -217,20 +222,29 @@ TEST_CASE("applying unknown ids and non-finite values is harmless", "[preset][va
     obj->setProperty("dd.output.volume", "loud");
     obj->setProperty("dd.delay.mix", juce::var());
     obj->setProperty("dd.shimmer.mix", juce::var(juce::Array<juce::var> { 1, 2 }));
+    obj->setProperty("dd.delay.feedback", 0.3);
     hostile.parameters = params;
     applyPresetValues(p.parameters(), hostile);
-    CHECK(rawValue(p, "dd.filter.cutoff") == cutoffBefore);
-    CHECK(rawValue(p, "dd.reverb.mix") == reverbBefore);
-    CHECK(rawValue(p, "dd.output.volume") == volumeBefore);
-    CHECK(rawValue(p, "dd.delay.mix") == Catch::Approx(0.45).margin(1e-6));
-    CHECK(rawValue(p, "dd.shimmer.mix") == Catch::Approx(0.25).margin(1e-6));
+    // Ungültige Einträge (NaN, unendlich, Text, void, Array) setzen den Standardwert, unbekannte IDs
+    // werden ignoriert, gültige gelten; nicht genannte Parameter gehen ebenfalls auf den Standard.
+    for (const char* id : { "dd.filter.cutoff", "dd.reverb.mix", "dd.output.volume", "dd.delay.mix", "dd.shimmer.mix",
+                            "dd.filter.resonance", "dd.osc2.wave" })
+    {
+        INFO(id);
+        CHECK(rawValue(p, id) == Catch::Approx(defaultOf(id)).margin(1e-6));
+    }
+    CHECK(rawValue(p, "dd.delay.feedback") == Catch::Approx(0.3).margin(1e-6));
+    CHECK(p.parameters().getParameter("dd.does.not.exist") == nullptr);
 
-    // Ein void-Preset und ein Preset ohne Objekt ändern nichts.
+    // Ein void-Preset und ein Preset ohne Objekt setzen alles auf den Standard (vollständiger Schnappschuss).
+    configure(p);
     applyPresetValues(p.parameters(), Preset {});
+    CHECK(rawValue(p, "dd.filter.cutoff") == Catch::Approx(defaultOf("dd.filter.cutoff")).margin(1e-6));
+    configure(p);
     Preset notAnObject;
     notAnObject.parameters = 5;
     applyPresetValues(p.parameters(), notAnObject);
-    CHECK(rawValue(p, "dd.filter.cutoff") == cutoffBefore);
+    CHECK(rawValue(p, "dd.filter.cutoff") == Catch::Approx(defaultOf("dd.filter.cutoff")).margin(1e-6));
 
     // Werte außerhalb des Bereichs werden geklemmt; der Prozessor rendert danach sauber.
     Preset extreme;

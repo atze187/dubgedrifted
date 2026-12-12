@@ -1,7 +1,6 @@
 #pragma once
 #include <cmath>
 #include <vector>
-#include <catch2/catch_approx.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace ddtest {

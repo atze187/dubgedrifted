@@ -4,10 +4,16 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
+#include "plugin/presets/BankStore.h"
+#include "plugin/presets/PresetValues.h"
 #include "plugin/ui/Editor.h"
 
 namespace dd {
+
+// processBlock kopiert die Parameter pro Block (heldParams_): das muss eine reine Speicherkopie sein.
+static_assert(std::is_trivially_copyable_v<EngineParams>, "EngineParams must stay allocation-free to copy");
 
 namespace {
 
@@ -16,6 +22,12 @@ const juce::Identifier kParamsType{"Parameters"};
 const juce::Identifier kVersion{"version"};
 const juce::Identifier kParamId{"id"};
 const juce::Identifier kParamValue{"value"};
+// Aktives Preset im Host-Zustand (Eigenschaften der Wurzel, nur wenn eins aktiv ist).
+const juce::Identifier kPresetBank{"presetBank"};
+const juce::Identifier kPresetName{"presetName"};
+const juce::Identifier kPresetRef{"presetRef"};
+
+juce::String hashText(const juce::String& fingerprint) { return juce::String::toHexString(fingerprint.hashCode64()); }
 
 std::uint32_t freshSeed()
 {
@@ -59,6 +71,11 @@ DubgedriftedProcessor::DubgedriftedProcessor()
 {
     for (auto& m : meter_)
         m.store(0.0f, std::memory_order_relaxed);
+#ifdef DD_TEST_HOOKS
+    presetRoot_ = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dd-test-presets");
+#else
+    presetRoot_ = BankStore::defaultRoot();
+#endif
     const juce::ScopedLock sl(stateLock_);
     publishLocked(false);
 }
@@ -72,6 +89,7 @@ void DubgedriftedProcessor::publishLocked(bool reseed)
     Published& w = handoff_.writeBuffer();
     w.state = state_;
     w.generation = generation_;
+    w.presetSerial = presetSerial_;
     handoff_.publish();
     if (reseed)
         pendingReseed_.store(true, std::memory_order_release); // nach publish: der Audio-Thread sieht den Zustand
@@ -168,6 +186,83 @@ void DubgedriftedProcessor::setGroupName(int group, const juce::String& name)
     publishLocked(false);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Presets (Message-Thread)
+
+void DubgedriftedProcessor::loadPreset(const Preset& preset, const juce::String& bank)
+{
+    PluginState next = sanitize(preset.state);
+    if (next.randomSeedOnLoad)
+        next.seed = freshSeed(); // nicht deterministisch, steht danach im Zustand (und wird so gespeichert)
+
+    // Zuerst anfordern: ab hier friert der Audio-Thread seine Parameter ein und blendet mit dem alten
+    // Klang aus; die Parameter- und Zustandswerte darunter übernimmt er erst am Nullpunkt der Blende,
+    // und erst wenn der Zustand mit diesem Zähler angekommen ist (presetSerial in Published).
+    const std::uint32_t serial = presetRequest_.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+    applyPresetValues(apvts_, preset);
+    {
+        const juce::ScopedLock sl(stateLock_);
+        learnResult_.store(0, std::memory_order_release); // gelernte CCs gehören zum alten Zustand
+        state_ = std::move(next);
+        presetSerial_ = serial;
+        publishLocked(false); // kein pendingReseed_: der Audio-Thread startet die Engine am Nullpunkt neu
+    }
+    const auto ref = hashText(currentFingerprint());
+    const juce::ScopedLock sl(stateLock_);
+    active_ = {bank, sanitizeName(preset.name, kMaxPresetNameLength)};
+    activeRef_ = ref;
+}
+
+DubgedriftedProcessor::ActivePreset DubgedriftedProcessor::activePreset() const
+{
+    const juce::ScopedLock sl(stateLock_);
+    return active_;
+}
+
+Preset DubgedriftedProcessor::captureCurrent(const juce::String& name, Category category, const juce::StringArray& tags,
+                                             const juce::String& author, const juce::String& description)
+{
+    return capturePreset(apvts_, getPluginState(), name, category, tags, author, description);
+}
+
+juce::String DubgedriftedProcessor::currentFingerprint() { return presetFingerprint(captureCurrent()); }
+
+juce::String DubgedriftedProcessor::referenceFingerprintHash()
+{
+    {
+        const juce::ScopedLock sl(stateLock_);
+        if (activeRef_.isNotEmpty())
+            return activeRef_;
+    }
+    // Ohne aktives Preset: der Klang eines frischen Prozessors (Standardwerte, PluginState{}).
+    Preset fresh;
+    auto* params = new juce::DynamicObject();
+    fresh.parameters = juce::var(params);
+    for (const auto& id : parameterIds())
+        if (auto* p = apvts_.getParameter(id))
+        {
+            if (dynamic_cast<juce::AudioParameterBool*>(p) != nullptr)
+                params->setProperty(juce::Identifier(id), p->getDefaultValue() >= 0.5f);
+            else
+                params->setProperty(juce::Identifier(id), static_cast<double>(p->convertFrom0to1(p->getDefaultValue())));
+        }
+    for (int i = 0; i < kNumAutomatableSlots; ++i)
+        if (auto* p = apvts_.getParameter(slotAmountId(i)))
+            fresh.state.slots[static_cast<std::size_t>(i)].amount = p->convertFrom0to1(p->getDefaultValue());
+    return hashText(presetFingerprint(sanitizePreset(std::move(fresh))));
+}
+
+bool DubgedriftedProcessor::hasUnsavedChanges() { return hashText(currentFingerprint()) != referenceFingerprintHash(); }
+
+void DubgedriftedProcessor::setActivePreset(const juce::String& bank, const juce::String& name)
+{
+    const auto clean = sanitizeName(name, kMaxPresetNameLength);
+    const auto ref = clean.isEmpty() ? juce::String() : hashText(currentFingerprint());
+    const juce::ScopedLock sl(stateLock_);
+    active_ = clean.isEmpty() ? ActivePreset{} : ActivePreset{bank, clean};
+    activeRef_ = ref;
+}
+
 void DubgedriftedProcessor::requestLearn(int slot)
 {
     if (slot >= 0 && slot < kNumCcAssignments)
@@ -218,6 +313,11 @@ void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 {
     sampleRate_ = (std::isfinite(sampleRate) && sampleRate > 0.0) ? sampleRate : 48000.0;
     pendingReseed_.exchange(false, std::memory_order_acq_rel); // prepare startet ohnehin mit dem Seed
+    // Ein angefangener Preset-Wechsel gilt sofort (prepare startet die Engine mit dem neuen Zustand neu).
+    fadeLen_ = std::max(1, static_cast<int>(std::lround(kPresetFadeSeconds * sampleRate_)));
+    fadePos_ = fadeLen_;
+    fade_ = Fade::None;
+    presetSeen_ = presetRequest_.load(std::memory_order_seq_cst);
     consumeState();
     buildParams();
     // setParams vor prepare: die Engine übernimmt Seed, CC-Zuweisungen, Bypass und Reihenfolge
@@ -249,11 +349,36 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     // Zuerst die Neustart-Fahne, dann der Zustand: publish() lag vor dem Setzen der Fahne.
     const bool reseed = pendingReseed_.exchange(false, std::memory_order_acq_rel);
     consumeState();
-    buildParams();
-    // Jeder Block: setParams ist billig (Kopie der Parameter, Änderungserkennung in der Engine).
-    engine_.setParams(params_);
-    if (reseed)
-        engine_.reseed(handoff_.readBuffer().state.seed); // geladener Zustand: Neustart ohne Allokation
+
+    // Preset-Wechsel: solange ausgeblendet wird (Out/Hold), bleiben die Parameter eingefroren (der alte
+    // Klang blendet aus); neue Parameter und Zustand kommen erst am Nullpunkt (renderFaded).
+    // loadPreset zählt presetRequest_ hoch, bevor es die Parameter setzt: wer nach buildParams einen
+    // neuen Zähler sieht, hat vielleicht schon neue Werte gelesen und nimmt die alten zurück.
+    const bool live = fade_ == Fade::None || fade_ == Fade::In;
+    if (live)
+    {
+        heldParams_ = params_; // Kopie ohne Allokation (nur Arrays und Zahlen)
+        buildParams();
+    }
+    const std::uint32_t request = presetRequest_.load(std::memory_order_seq_cst);
+    if (request != presetSeen_)
+    {
+        presetSeen_ = request;
+        if (live)
+        {
+            params_ = heldParams_;
+            fade_ = Fade::Out; // aus None: fadePos_ == fadeLen_; aus In: von der aktuellen Verstärkung aus
+        }
+    }
+    if (fade_ == Fade::None || fade_ == Fade::In)
+    {
+        // Jeder Block: setParams ist billig (Kopie der Parameter, Änderungserkennung in der Engine).
+        engine_.setParams(params_);
+        if (reseed)
+            engine_.reseed(handoff_.readBuffer().state.seed); // geladener Zustand: Neustart ohne Allokation
+    }
+    // In Out/Hold entfällt ein reseed von setStateInformation: der Nullpunkt startet die Engine ohnehin
+    // mit dem dann neuesten Zustand neu.
 
     const int learn = learnRequest_.exchange(-1, std::memory_order_acq_rel);
     if (learn >= 0 && learn < kNumCcAssignments)
@@ -270,13 +395,13 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         const int at = std::clamp(meta.samplePosition, 0, n);
         if (at > pos)
         {
-            renderRange(buffer, pos, at - pos, host);
+            renderFaded(buffer, pos, at - pos, host);
             pos = at;
         }
         handleMidi(meta.data, meta.numBytes);
     }
     if (pos < n)
-        renderRange(buffer, pos, n - pos, host);
+        renderFaded(buffer, pos, n - pos, host);
 
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.clear(ch, 0, n);
@@ -310,6 +435,91 @@ void DubgedriftedProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
         bypassed_ = true;
     }
     buffer.clear();
+}
+
+// Preset-Blende. Out: alter Klang, Verstärkung fällt je Sample um 1/fadeLen_ bis 0 (Nullpunkt nach
+// fadePos_ Samples). Hold: Stille, bis der Zustand des zuletzt angeforderten Presets angekommen ist;
+// dann neue Parameter, Engine::reseed (Neustart; die O(Puffer)-Arbeit von reseed fällt so in die
+// schon stille Stelle, siehe Header) und In: Verstärkung steigt je Sample um 1/fadeLen_ bis 1.
+// Ohne Blende (None) unverändert renderRange: bit-gleich zu vorher.
+void DubgedriftedProcessor::renderFaded(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host)
+{
+    while (length > 0)
+    {
+        switch (fade_)
+        {
+        case Fade::None:
+            renderRange(buffer, start, length, host);
+            return;
+        case Fade::Out:
+        {
+            const int m = std::min(length, fadePos_);
+            if (m > 0)
+            {
+                renderRange(buffer, start, m, host);
+                applyFadeRamp(buffer, start, m, -1);
+                start += m;
+                length -= m;
+            }
+            if (fadePos_ == 0)
+                fade_ = Fade::Hold;
+            break;
+        }
+        case Fade::Hold:
+            if (!switchStateArrived())
+            {
+                for (int ch = 0; ch < std::min(2, buffer.getNumChannels()); ++ch)
+                    buffer.clear(ch, start, length);
+                return; // die Engine steht still, bis der Zustand da ist (sie startet danach ohnehin neu)
+            }
+            buildParams();
+            engine_.setParams(params_);
+            engine_.reseed(handoff_.readBuffer().state.seed);
+            fadePos_ = 0;
+            fade_ = Fade::In;
+            break;
+        case Fade::In:
+        {
+            const int m = std::min(length, fadeLen_ - fadePos_);
+            renderRange(buffer, start, m, host);
+            applyFadeRamp(buffer, start, m, +1);
+            start += m;
+            length -= m;
+            if (fadePos_ >= fadeLen_)
+            {
+                fadePos_ = fadeLen_;
+                fade_ = Fade::None;
+            }
+            break;
+        }
+        }
+    }
+}
+
+void DubgedriftedProcessor::applyFadeRamp(juce::AudioBuffer<float>& buffer, int start, int length, int direction)
+{
+    const int channels = std::min(2, buffer.getNumChannels());
+    const float inv = 1.0f / static_cast<float>(fadeLen_);
+    float* l = channels >= 1 ? buffer.getWritePointer(0, start) : nullptr;
+    float* r = channels >= 2 ? buffer.getWritePointer(1, start) : nullptr;
+    for (int i = 0; i < length; ++i)
+    {
+        fadePos_ += direction;
+        const float g = static_cast<float>(fadePos_) * inv;
+        if (l != nullptr)
+            l[i] *= g;
+        if (r != nullptr)
+            r[i] *= g;
+    }
+}
+
+bool DubgedriftedProcessor::switchStateArrived()
+{
+    // loadPreset kann mitten im Block fertig geworden sein (beides wait-free); eine noch neuere Anfrage
+    // gewinnt (die Parameter sind im Hold ohnehin eingefroren).
+    presetSeen_ = presetRequest_.load(std::memory_order_seq_cst);
+    consumeState();
+    return handoff_.readBuffer().presetSerial == presetSeen_;
 }
 
 void DubgedriftedProcessor::renderRange(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host)
@@ -434,6 +644,12 @@ void DubgedriftedProcessor::getStateInformation(juce::MemoryBlock& destData)
         const juce::ScopedLock sl(stateLock_);
         syncLearnedLocked();
         root.appendChild(toTree(state_), nullptr);
+        if (active_.name.isNotEmpty())
+        {
+            root.setProperty(kPresetBank, active_.bank, nullptr);
+            root.setProperty(kPresetName, active_.name, nullptr);
+            root.setProperty(kPresetRef, activeRef_, nullptr);
+        }
     }
     if (auto xml = root.createXml())
         copyXmlToBinary(*xml, destData);
@@ -483,13 +699,35 @@ void DubgedriftedProcessor::setStateInformation(const void* data, int sizeInByte
     }
     apvts_.replaceState(params);
 
-    if (loaded.randomSeedOnLoad)
-        loaded.seed = freshSeed(); // neuer Seed, im Zustand gespeichert
+    // Aktives Preset: Namen gesäubert (die Bank wird nur angezeigt und beim Speichern über die
+    // Bankliste aufgelöst), Referenz nur als Hex-Text.
+    ActivePreset active{sanitizeName(root[kPresetBank].toString(), kMaxBankNameLength),
+                        sanitizeName(root[kPresetName].toString(), kMaxPresetNameLength)};
+    juce::String ref = root[kPresetRef].toString().substring(0, 32);
+    if (active.name.isEmpty() || ref.isEmpty() || !ref.containsOnly("0123456789abcdef"))
+    {
+        active = {};
+        ref = {};
+    }
 
-    const juce::ScopedLock sl(stateLock_);
-    learnResult_.store(0, std::memory_order_release); // gelernte CCs gehören zum alten Zustand
-    state_ = std::move(loaded);
-    publishLocked(true);
+    if (loaded.randomSeedOnLoad)
+    {
+        // Ein unverändert gespeichertes Preset bleibt mit dem neuen Seed unverändert.
+        const bool wasClean = ref.isNotEmpty()
+                              && hashText(presetFingerprint(capturePreset(apvts_, loaded, {}, {}, {}, {}, {}))) == ref;
+        loaded.seed = freshSeed(); // neuer Seed, im Zustand gespeichert
+        if (wasClean)
+            ref = hashText(presetFingerprint(capturePreset(apvts_, loaded, {}, {}, {}, {}, {})));
+    }
+
+    {
+        const juce::ScopedLock sl(stateLock_);
+        learnResult_.store(0, std::memory_order_release); // gelernte CCs gehören zum alten Zustand
+        state_ = std::move(loaded);
+        active_ = active;
+        activeRef_ = ref;
+        publishLocked(true);
+    }
 }
 
 juce::AudioProcessorEditor* DubgedriftedProcessor::createEditor() { return new ui::Editor(*this); }

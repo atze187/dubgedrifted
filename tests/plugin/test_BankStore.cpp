@@ -288,3 +288,58 @@ TEST_CASE("BankStore: a full bank takes no new preset but allows overwriting", "
     CHECK(f.store.deletePreset("B", "p0").ok());
     CHECK(f.store.savePreset("B", makePreset("one more"), false).ok());
 }
+
+TEST_CASE("BankStore: bank names with path parts or the factory name touch no file", "[bank][store][hardening]")
+{
+    StoreFixture f;
+    REQUIRE(f.store.createBank("Mine").ok());
+    // Eine gültige Bank NEBEN dem Wurzelordner und ein von Hand angelegter Ordner "Factory" darin.
+    const auto outside = f.dir.getChildFile("Outside");
+    REQUIRE(outside.createDirectory().wasOk());
+    REQUIRE(outside.getChildFile("bank.json").replaceWithText(bankToJson({})));
+    const auto handMade = f.store.root().getChildFile("Factory");
+    REQUIRE(handMade.createDirectory().wasOk());
+    REQUIRE(handMade.getChildFile("bank.json").replaceWithText(bankToJson({})));
+    const auto outsideBefore = outside.getChildFile("bank.json").loadFileAsString();
+    const auto handMadeBefore = handMade.getChildFile("bank.json").loadFileAsString();
+
+    for (const char* bad : {"..", ".", "../Outside", "..\\Outside", "Mine/..", "Factory", "factory", "FACTORY", ""})
+    {
+        INFO("'" << bad << "'");
+        CHECK_FALSE(BankStore::isUsableBankName(bad));
+        CHECK(f.store.bankDir(bad) == juce::File());
+        CHECK_FALSE(f.store.readBank(bad).bank.has_value());
+        CHECK(f.store.loadPreset(bad, "X").result.error == Error::InvalidName);
+        CHECK(f.store.savePreset(bad, makePreset("X"), true).error == Error::InvalidName);
+        CHECK(f.store.deletePreset(bad, "X").error == Error::InvalidName);
+        CHECK(f.store.createBank(bad).error == Error::InvalidName);
+        CHECK(f.store.checkBank(bad, {}).error == Error::InvalidName);
+    }
+    CHECK(outside.getChildFile("bank.json").loadFileAsString() == outsideBefore);
+    CHECK(handMade.getChildFile("bank.json").loadFileAsString() == handMadeBefore);
+    // Der Ordner "Factory" wird nicht gelistet (der Name gehört der Werksbank).
+    CHECK(f.store.listBanks() == juce::StringArray {"Mine"});
+    CHECK(BankStore::isUsableBankName("Mine"));
+    CHECK(BankStore::isUsableBankName("Factory Extras"));
+}
+
+TEST_CASE("BankStore: an oversized bank.json reads as unreadable and is never overwritten", "[bank][store][hardening]")
+{
+    StoreFixture f;
+    REQUIRE(f.store.createBank("Big").ok());
+    {
+        juce::FileOutputStream out(f.bankJson("Big"));
+        REQUIRE(out.openedOk());
+        out.setPosition(0);
+        out.truncate();
+        out << "{\"version\": 1, \"presets\": []}";
+        const juce::String pad(juce::String::repeatedString(" ", 1 << 20));
+        for (int i = 0; i < 17; ++i)
+            out << pad;
+    }
+    REQUIRE(f.bankJson("Big").getSize() > juce::int64(16) * 1024 * 1024);
+    CHECK_FALSE(f.store.readBank("Big").bank.has_value());
+    CHECK(f.store.loadPreset("Big", "X").result.error == Error::BankUnreadable);
+    CHECK(f.store.savePreset("Big", makePreset("X"), false).error == Error::BankUnreadable);
+    CHECK(f.bankJson("Big").getSize() > juce::int64(16) * 1024 * 1024);
+}

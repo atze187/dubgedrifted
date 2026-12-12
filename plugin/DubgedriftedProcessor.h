@@ -11,6 +11,7 @@
 #include "plugin/PluginState.h"
 #include "plugin/ScopeBuffer.h"
 #include "plugin/StateHandoff.h"
+#include "plugin/presets/BankFormat.h"
 
 namespace dd {
 
@@ -35,6 +36,14 @@ constexpr int kProcessorStateVersion = 1;
 // des nächsten processBlock bzw. im nächsten prepareToPlay): gleiche Seeds und Noten ergeben
 // dasselbe Audio, Bypass und Reihenfolge des geladenen Zustands gelten sofort ohne Überblendung.
 // Mit randomSeedOnLoad bekommt der Zustand beim Laden einen neuen Seed (Message-Thread).
+//
+// Preset-Wechsel (loadPreset): Ausblenden über kPresetFadeSeconds mit eingefrorenen alten Parametern,
+// am Nullpunkt neue Parameter + Zustand + Engine::reseed, Einblenden über kPresetFadeSeconds. Die
+// Länge in Samples folgt der Samplerate, die Blende läuft über beliebig viele Blöcke und teilt Blöcke
+// an beliebiger Stelle. Der Neustart (reseed: O(Puffer), etwa 1 ms bei 192 kHz) liegt bewusst am
+// Nullpunkt: er fällt in die schon stille Stelle, der Rest dieses Blocks wird mit der Einblendung neu
+// gerendert; ohne Wechsel bleibt processBlock bit-gleich zu vorher (kein Faktor, keine Kopie außer
+// den Parametern). Keine Locks, keine Allokation im Audio-Thread.
 class DubgedriftedProcessor : public juce::AudioProcessor
 {
 public:
@@ -95,6 +104,45 @@ public:
     void setGroupOn(int group, bool on);
     void setGroupName(int group, const juce::String& name);
 
+    // Preset-Wechsel (harter Wechsel mit kurzer Blende, Spec 7.1). Message-Thread. Setzt alle
+    // Host-Parameter (applyPresetValues: nicht genannte -> Standard) und den gesäuberten Zustand des
+    // Presets (mit randomSeedOnLoad einen neuen, nicht deterministischen Seed) und merkt sich bank/name
+    // als aktives Preset mit dem Fingerabdruck des neuen Klangs. Der Audio-Thread blendet über
+    // kPresetFadeSeconds aus (mit den Parametern und dem Zustand von vorher), übernimmt am Nullpunkt
+    // den neuen Klang (Engine::setParams + Engine::reseed: die Engine startet neu, auch gehaltene Noten
+    // enden) und blendet über kPresetFadeSeconds wieder ein. Ein weiteres loadPreset während der Blende:
+    // das letzte gewinnt; während des Einblendens wird von der aktuellen Lautstärke aus wieder
+    // ausgeblendet (kein Sprung). Ohne laufendes Audio (kein processBlock) gilt der Wechsel mit dem
+    // nächsten prepareToPlay sofort.
+    static constexpr double kPresetFadeSeconds = 0.05;
+    void loadPreset(const Preset& preset, const juce::String& bank);
+
+    // Aktives Preset (bank/name leer = keins) und ob der Klang davon abweicht. Message-Thread.
+    struct ActivePreset
+    {
+        juce::String bank, name;
+    };
+    ActivePreset activePreset() const;
+    // Der aktuelle Klang als Preset (capturePreset: alle Parameter inklusive Slot-Amounts 1..8 und der
+    // PluginState) mit diesen Metadaten.
+    Preset captureCurrent(const juce::String& name = {}, Category category = Category::Experimental,
+                          const juce::StringArray& tags = {}, const juce::String& author = {},
+                          const juce::String& description = {});
+    // presetFingerprint des aktuellen Klangs (alle Parameter, Seed, Seed-Modus, Reihenfolge, Bypass,
+    // 32 Slots, Gruppen, CCs).
+    juce::String currentFingerprint();
+    // Wahr, wenn der Klang von dem beim Laden/Speichern des aktiven Presets abweicht. Ohne aktives
+    // Preset ist der Vergleich der Klang eines frischen Prozessors (Standardparameter, PluginState{}).
+    bool hasUnsavedChanges();
+    // Nach dem Speichern: bank/name werden aktiv, der aktuelle Klang ist die neue Referenz.
+    void setActivePreset(const juce::String& bank, const juce::String& name);
+
+    // Ordner der Nutzerbänke für die Preset-Leiste: BankStore::defaultRoot(); in Testbuilds
+    // (DD_TEST_HOOKS) ein Ordner im Temp-Verzeichnis, damit Tests nie die echten Dokumente lesen.
+    // Message-Thread.
+    juce::File presetRoot() const { return presetRoot_; }
+    void setPresetRoot(const juce::File& root) { presetRoot_ = root; }
+
     // MIDI-Learn für CC-Slot 0..7: wird am Anfang des nächsten processBlock an die Engine gegeben, der
     // nächste eingehende CC (außer CC 0 und 1) wird zugewiesen. Beliebiger Thread.
     void requestLearn(int slot);
@@ -114,6 +162,8 @@ public:
     // Nur für Tests, nur aufrufen, während kein processBlock läuft.
     const Engine& engineForTest() const { return engine_; }
     const PluginState& audioStateForTest() const { return handoff_.readBuffer().state; }
+    bool presetFadeActiveForTest() const { return fade_ != Fade::None; }
+    int presetFadeLengthForTest() const { return fadeLen_; }
 #endif
 
 private:
@@ -121,6 +171,15 @@ private:
     {
         PluginState state;
         std::uint32_t generation = 0;
+        std::uint32_t presetSerial = 0; // letzter vollständig übergebener loadPreset (presetRequest_-Zähler)
+    };
+
+    enum class Fade
+    {
+        None, // volle Lautstärke
+        Out,  // blendet mit den eingefrorenen alten Parametern aus
+        Hold, // Nullpunkt: Stille, bis der Zustand des angeforderten Presets angekommen ist
+        In,   // neuer Klang, blendet ein
     };
 
     void publishLocked(bool reseed);
@@ -129,6 +188,11 @@ private:
     void buildParams();            // Audio-Thread (oder prepareToPlay)
     void handleMidi(const std::uint8_t* data, int size);
     void renderRange(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host);
+    // renderRange mit der Preset-Blende (Audio-Thread).
+    void renderFaded(juce::AudioBuffer<float>& buffer, int start, int length, const HostPosition& host);
+    void applyFadeRamp(juce::AudioBuffer<float>& buffer, int start, int length, int direction);
+    bool switchStateArrived(); // Audio-Thread
+    juce::String referenceFingerprintHash(); // Message-Seite, stateLock_ nicht nötig
     void finishLearnIfDone();
     void publishMeter();
     void publishCpuLoad(std::chrono::steady_clock::time_point started, int numSamples);
@@ -140,13 +204,21 @@ private:
     double sampleRate_ = 48000.0;
 
     // Message-Seite
-    juce::CriticalSection stateLock_;
+    mutable juce::CriticalSection stateLock_;
     PluginState state_{};
     std::uint32_t generation_ = 0;
 
     // Übergabe Message -> Audio
     TripleBuffer<Published> handoff_;
     std::atomic<bool> pendingReseed_{false};
+    // Preset-Wechsel: loadPreset zählt presetRequest_ hoch, BEVOR es die Parameter setzt; der
+    // Audio-Thread friert ab dann seine Parameter ein. presetSerial_ (Message-Seite, unter stateLock_)
+    // ist der Zähler des letzten vollständig übergebenen Presets und reist in Published mit.
+    std::atomic<std::uint32_t> presetRequest_{0};
+    std::uint32_t presetSerial_ = 0;
+    ActivePreset active_;
+    juce::File presetRoot_;
+    juce::String activeRef_; // Hash des Fingerabdrucks beim Laden/Speichern (leer = kein aktives Preset)
     std::atomic<int> learnRequest_{-1};
     // Ergebnis eines MIDI-Learn (Audio -> Message): Bit 63 gültig, Bits 56..62 Generation & 0x7F,
     // Bits 7*s..7*s+6 der CC von Slot s.
@@ -157,6 +229,11 @@ private:
     std::uint32_t audioGeneration_ = 0;
     int learnSlot_ = -1;
     bool bypassed_ = false; // letzter Block war ein Host-Bypass
+    Fade fade_ = Fade::None;
+    int fadeLen_ = 2400;       // Samples pro Blendrichtung (aus der Samplerate)
+    int fadePos_ = 2400;       // Verstärkung = fadePos_ / fadeLen_
+    std::uint32_t presetSeen_ = 0; // letzter vom Audio-Thread gesehene presetRequest_
+    EngineParams heldParams_{};    // Parameter vor buildParams (falls währenddessen ein Wechsel beginnt)
     std::array<float, 256> scratchL_{}, scratchR_{};
 
     ScopeBuffer scope_;
