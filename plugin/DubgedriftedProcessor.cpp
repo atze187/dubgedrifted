@@ -76,8 +76,20 @@ DubgedriftedProcessor::DubgedriftedProcessor()
 #else
     presetRoot_ = BankStore::defaultRoot();
 #endif
-    const juce::ScopedLock sl(stateLock_);
-    publishLocked(false);
+    {
+        const juce::ScopedLock sl(stateLock_);
+        publishLocked(false);
+    }
+    if (trace::enabled())
+    {
+#ifdef JucePlugin_VersionString
+        trace::logHeader(JucePlugin_VersionString);
+#else
+        trace::logHeader("(test build)");
+#endif
+        paramTrace_ = std::make_unique<trace::ParamTrace>(*this);
+        trace::log("processor created");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -191,10 +203,14 @@ void DubgedriftedProcessor::setGroupName(int group, const juce::String& name)
 
 void DubgedriftedProcessor::loadPreset(const Preset& preset, const juce::String& bank)
 {
+    if (trace::enabled())
+        trace::log("loadPreset start bank=\"" + bank + "\" name=\"" + preset.name + "\"");
     PluginState next = sanitize(preset.state);
     if (next.randomSeedOnLoad)
         next.seed = freshSeed(); // nicht deterministisch, steht danach im Zustand (und wird so gespeichert)
     finishPresetSwitch(preset, std::move(next), bank, beginPresetSwitch());
+    if (trace::enabled())
+        trace::log("loadPreset finished");
 }
 
 std::uint32_t DubgedriftedProcessor::beginPresetSwitch()
@@ -207,12 +223,17 @@ std::uint32_t DubgedriftedProcessor::beginPresetSwitch()
     // Zuerst anfordern: ab hier friert der Audio-Thread seine Parameter ein und blendet mit dem alten
     // Klang aus; die Parameter- und Zustandswerte danach übernimmt er erst am Nullpunkt der Blende,
     // und erst wenn der Zustand mit diesem Zähler angekommen ist (presetSerial in Published).
-    return presetRequest_.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+    const auto serial = presetRequest_.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+    if (trace::enabled())
+        trace::log("beginPresetSwitch serial=" + juce::String(serial));
+    return serial;
 }
 
 void DubgedriftedProcessor::finishPresetSwitch(const Preset& preset, PluginState next, const juce::String& bank,
                                                std::uint32_t serial)
 {
+    if (trace::enabled())
+        trace::log("finishPresetSwitch serial=" + juce::String(serial) + " (applying values)");
     applyPresetValues(apvts_, preset);
     {
         const juce::ScopedLock sl(stateLock_);
@@ -325,6 +346,8 @@ void DubgedriftedProcessor::buildParams()
 
 void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
+    if (trace::enabled())
+        trace::log("prepareToPlay sr=" + juce::String(sampleRate) + " block=" + juce::String(samplesPerBlock));
     sampleRate_ = (std::isfinite(sampleRate) && sampleRate > 0.0) ? sampleRate : 48000.0;
     pendingReseed_.exchange(false, std::memory_order_acq_rel); // prepare startet ohnehin mit dem Seed
     fadeLen_ = std::max(1, static_cast<int>(std::lround(kPresetFadeSeconds * sampleRate_)));
@@ -691,6 +714,8 @@ void DubgedriftedProcessor::getStateInformation(juce::MemoryBlock& destData)
 
 void DubgedriftedProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
+    if (trace::enabled())
+        trace::log("setStateInformation bytes=" + juce::String(sizeInBytes));
     if (data == nullptr || sizeInBytes <= 0)
         return;
     const auto xml = getXmlFromBinary(data, sizeInBytes);
@@ -758,7 +783,11 @@ void DubgedriftedProcessor::setStateInformation(const void* data, int sizeInByte
     }
 }
 
-juce::AudioProcessorEditor* DubgedriftedProcessor::createEditor() { return new ui::Editor(*this); }
+juce::AudioProcessorEditor* DubgedriftedProcessor::createEditor()
+{
+    trace::log("createEditor");
+    return new ui::Editor(*this);
+}
 
 } // namespace dd
 

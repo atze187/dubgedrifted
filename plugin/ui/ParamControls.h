@@ -60,6 +60,7 @@ private:
     juce::Label caption_;
     juce::Slider slider_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment_;
+    std::shared_ptr<void> trace_; // DD_TRACE_UI only (SliderTrace); after slider_: destroyed first
 };
 
 // Calls fn for every ParamSlider below root (any depth, hidden pages included).

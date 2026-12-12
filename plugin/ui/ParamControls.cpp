@@ -6,6 +6,8 @@
 #include "plugin/ui/PanelLook.h"
 #include "plugin/ui/ParamText.h"
 #include "plugin/ui/SourceScope.h"
+#include "plugin/UiTrace.h"
+#include <typeinfo>
 
 namespace dd::ui {
 
@@ -18,6 +20,40 @@ void styleCaption(juce::Label& label, const juce::String& text)
     label.setBorderSize(juce::BorderSize<int>(0));
     label.setInterceptsMouseClicks(false, false);
 }
+
+namespace {
+
+// DD_TRACE_UI=1: logs the slider's drag start/end and the mouse events that reach it or its children.
+struct SliderTrace final : juce::MouseListener, juce::Slider::Listener
+{
+    SliderTrace(juce::Slider& s, juce::String id) : slider(s), id_(std::move(id))
+    {
+        slider.addMouseListener(this, true);
+        slider.addListener(this);
+    }
+    ~SliderTrace() override
+    {
+        slider.removeMouseListener(this);
+        slider.removeListener(this);
+    }
+    void note(const char* what, const juce::MouseEvent& e) const
+    {
+        trace::log(juce::String("slider ") + what + " " + id_ + " on " + typeid(*e.eventComponent).name()
+                   + " pos=" + e.getPosition().toString() + " buttonDown(slider)="
+                   + (slider.isMouseButtonDown() ? "1" : "0") + " buttonDown(source)="
+                   + (e.source.isDragging() ? "1" : "0"));
+    }
+    void mouseDown(const juce::MouseEvent& e) override { note("mouseDown", e); }
+    void mouseUp(const juce::MouseEvent& e) override { note("mouseUp", e); }
+    void sliderValueChanged(juce::Slider*) override {}
+    void sliderDragStarted(juce::Slider*) override { trace::log("slider dragStarted " + id_); }
+    void sliderDragEnded(juce::Slider*) override { trace::log("slider dragEnded " + id_); }
+
+    juce::Slider& slider;
+    juce::String id_;
+};
+
+} // namespace
 
 ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::String& id,
                          const juce::String& caption)
@@ -57,6 +93,8 @@ ParamSlider::ParamSlider(juce::AudioProcessorValueTreeState& apvts, const juce::
     // the attachment listens to the slider; onValueChange is free for the tooltip text
     slider_.onValueChange = [this] { updateTooltip(); };
     updateTooltip();
+    if (trace::enabled())
+        trace_ = std::make_shared<SliderTrace>(slider_, id);
 }
 
 void ParamSlider::updateTooltip()

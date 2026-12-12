@@ -113,3 +113,21 @@ a realtime pass that did not start from a fresh load or prepare is **expected be
 - [ ] **[human]** Download each archive from the release: it contains the bundle, `LICENSE` and `README.md`. The macOS
       bundle starts after removing the quarantine flag, if a Mac is at hand; otherwise the release notes keep
       "untested" for macOS and Linux.
+
+## Diagnose: DD_TRACE_UI=1
+
+Opt-in trace for host problems that do not reproduce here (for example "a slider takes only one change"). Off by
+default: without the variable the plugin writes nothing and behaves exactly as before.
+
+1. Close the host. Set the variable for the host process, then start the host from that same place:
+   - PowerShell: `$env:DD_TRACE_UI = "1"; & "C:\Path\To\VSTHost.exe"`
+   - cmd: `set DD_TRACE_UI=1` and then start the host from that window,
+   - or permanently: Settings > System > About > Advanced system settings > Environment Variables > New (user
+     variable `DD_TRACE_UI` = `1`), then restart the host. Remove it again afterwards.
+2. Load Dubgedrifted, open the editor, reproduce the problem (for example move each Performance slider twice).
+3. The log is appended to `%TEMP%\dubgedrifted-ui-trace.log` (open it with `explorer %TEMP%`). Delete the file before
+   the run for a clean trace.
+4. Send back that file and the host's name and version. Each line is `<ms timestamp> [<thread>] <event>`: a header with
+   plugin version, host and process id, then parameter gestures (begin/end) and value changes, slider drag start/end
+   and mouse down/up (with the component that received them), `setStateInformation`, `loadPreset`, `prepareToPlay`,
+   and editor created/destroyed. Parameter changes the host delivers on its audio thread are not logged.

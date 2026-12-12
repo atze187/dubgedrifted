@@ -16,6 +16,7 @@
 #include "plugin/ui/FxPanel.h"
 #include "plugin/ui/ParamControls.h"
 #include "plugin/ui/PerformanceView.h"
+#include "plugin/UiTrace.h"
 #include "PluginTestUtil.h"
 
 // JUCE's message pump (juce_events); MessageManager::runDispatchLoopUntil needs modal loops.
@@ -214,6 +215,34 @@ TEST_CASE("performance sliders take every drag with one gesture each", "[ui][mou
     REQUIRE(w.editor->performanceView().isTimerRunning());
     for (const char* id : kPerfIds)
         w.dragThrice(w.perfSlider(id));
+}
+
+TEST_CASE("the UI trace records the gestures of a real slider drag", "[ui][mouse][trace]")
+{
+    const auto file = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dd-trace-test-drag.log");
+    file.deleteFile();
+    trace::setLogPathForTest(file);
+    trace::setEnabledForTest(true);
+    {
+        Window w(Audio::BeforeEditor);
+        w.editor->setView(ui::Editor::View::Performance);
+        w.idle(100);
+        w.dragThrice(w.perfSlider("dd.filter.cutoff"));
+    }
+    trace::setEnabledForTest(false);
+    trace::setLogPathForTest({});
+    const auto text = file.loadFileAsString();
+    file.deleteFile();
+    CHECK(text.contains("editor created"));
+    CHECK(text.contains("param gesture begin dd.filter.cutoff"));
+    CHECK(text.contains("param gesture end dd.filter.cutoff"));
+    CHECK(text.contains("param value dd.filter.cutoff"));
+    CHECK(text.contains("slider dragStarted dd.filter.cutoff"));
+    CHECK(text.contains("slider dragEnded dd.filter.cutoff"));
+    CHECK(text.contains("slider mouseDown dd.filter.cutoff"));
+    CHECK(text.contains("slider mouseUp dd.filter.cutoff"));
+    CHECK(text.contains("editor destroyed"));
+    CHECK(text.indexOfIgnoreCase("param gesture begin") < text.indexOfIgnoreCase("param gesture end"));
 }
 
 TEST_CASE("a slider gesture ends when the button goes up outside the slider or over the tooltip", "[ui][mouse]")

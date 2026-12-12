@@ -7,6 +7,7 @@ juce_add_binary_data(dd_factory_data
 # Plugin code without Processor/Editor, which the tests can link too.
 add_library(dd_plugin_shared STATIC
     PluginInfo.h PluginInfo.cpp
+    UiTrace.h UiTrace.cpp
     StateHandoff.h
     HostTransport.h HostTransport.cpp
     PluginState.h PluginState.cpp

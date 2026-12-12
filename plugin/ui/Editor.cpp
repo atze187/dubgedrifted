@@ -1,6 +1,7 @@
 #include "plugin/ui/Editor.h"
 #include <algorithm>
 #include <cmath>
+#include "plugin/UiTrace.h"
 
 namespace dd::ui {
 
@@ -21,6 +22,7 @@ float scaleFor(int w, int h)
 } // namespace
 
 Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(processor) {
+    trace::log("editor created");
     setLookAndFeel(&look_);
 
     addAndMakeVisible(presetBarSlot_);
@@ -51,6 +53,7 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
 }
 
 Editor::~Editor() {
+    trace::log("editor destroyed");
     performanceView_.reset(); // stops its timer
     editView_.reset();
     presetBar_.reset();       // stops its timer, closes an open dialog

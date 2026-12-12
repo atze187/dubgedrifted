@@ -11,6 +11,7 @@
 #include "plugin/PluginState.h"
 #include "plugin/ScopeBuffer.h"
 #include "plugin/StateHandoff.h"
+#include "plugin/UiTrace.h"
 #include "plugin/presets/BankFormat.h"
 
 namespace dd {
@@ -248,6 +249,9 @@ private:
     std::array<std::atomic<float>, static_cast<std::size_t>(Target::Count)> targetMod_{};
     std::atomic<float> cpuLoad_{0.0f};
     float cpuSmoothed_ = 0.0f; // Audio-Thread
+
+    // DD_TRACE_UI=1 only (UiTrace.h); declared last so it detaches from the parameters first.
+    std::unique_ptr<trace::ParamTrace> paramTrace_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DubgedriftedProcessor)
 };
