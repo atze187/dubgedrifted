@@ -778,6 +778,39 @@ TEST_CASE("stealing a note ducks without a click", "[engine]")
     REQUIRE(std::abs(db(ddtest::rms(after)) - db(amp / std::sqrt(2.0))) < 0.1);
 }
 
+TEST_CASE("all notes off cancels a steal in flight, no ghost note in the release tail", "[engine]")
+{
+    // Ein MIDI-Oszillator: die zweite Note stiehlt ihn (5 ms Ducking). Kommt allNotesOff mitten im Ducking,
+    // darf die gestohlene Tonhoehe nicht mehr einblenden.
+    EngineParams p = singleOsc(dd::OscMode::Midi, dd::Waveform::Sine);
+    p.env = {0.001f, 0.0f, 0.0f, 1.0f, 1.0f}; // Release 1 s: die Fahne ueberdauert den Test
+    Engine e;
+    e.setParams(p);
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{0, Event::On, 60, 0.8f}, {24000, Event::On, 72, 0.8f}, {24060, Event::AllOff, 0, 0.0f}};
+    const Stereo s = render(e, 0, 48000, 256, ev);
+    REQUIRE(db(ddtest::rms(slice(s.l, 12000, 9600))) > -30.0); // vorher klingt Note 60
+
+    // 12000 Samples nach allNotesOff: nichts mehr (weder 261 Hz noch 523 Hz)
+    const auto tail = slice(s.l, 24060 + 2400, 19200);
+    INFO("tail rms " << db(ddtest::rms(tail)) << " dB");
+    CHECK(db(ddtest::rms(tail)) < -90.0);
+}
+
+TEST_CASE("all notes off keeps the release tail of a held note", "[engine]")
+{
+    EngineParams p = singleOsc(dd::OscMode::Midi, dd::Waveform::Sine);
+    p.env = {0.001f, 0.0f, 0.0f, 1.0f, 1.0f};
+    Engine e;
+    e.setParams(p);
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{0, Event::On, 60, 0.8f}, {24000, Event::AllOff, 0, 0.0f}};
+    const Stereo s = render(e, 0, 48000, 256, ev);
+    const auto tail = slice(s.l, 24000 + 2400, 9600);
+    CHECK(db(ddtest::rms(tail)) > -30.0);
+    CHECK(std::abs(estimateFreq(tail) - 261.63) < 1.0);
+}
+
 namespace {
 // Größte Magnitude im Bereich +-2 Bins um f.
 double peakNear(const std::vector<double>& m, double f, std::size_t n)

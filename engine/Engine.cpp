@@ -491,6 +491,16 @@ void Engine::allNotesOff()
     keyHeld_.fill(false);
     keysHeld_ = 0;
     env_.gateOff();
+    // Ein Stehlen im Gange (Ducking, neue Tonhoehe wartet) wird abgebrochen: sonst blendet die gestohlene
+    // Tonhoehe nach dem Ducking mitten in der Release-Fahne ein (Geisterton nach "All Notes Off"). Das
+    // Voice-Gain ruht auf 0; alle uebrigen Stimmen behalten ihre Release-Fahne.
+    for (auto& v : voice_)
+        if (v.switching)
+        {
+            v.switching = false;
+            v.pending = -1;
+            v.target = 0.0f;
+        }
 }
 
 void Engine::controlChange(int cc, float v) { midi_.onCc(cc, v); }
