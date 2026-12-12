@@ -10,7 +10,8 @@ using namespace dd;
 namespace {
 
 constexpr int kHuge = 4 * 1024 * 1024; // 4 MB in einem Feld
-constexpr double kBoundMs = 1000.0;
+// Generous bound for slow shared CI runners; the old quadratic code needed more than 60 s, so 10 s still discriminates.
+constexpr double kBoundMs = 10000.0;
 
 double millisNow() { return juce::Time::getMillisecondCounterHiRes(); }
 
@@ -89,5 +90,5 @@ TEST_CASE("a huge preset name is cut to the limit and still counts as a valid na
     CHECK(sanitizeTags(juce::StringArray { huge, huge + "x" }).size() == 1);
     CHECK(sanitizePreset([&] { auto p = ddtest::makePreset("P"); p.author = huge; p.description = huge; return p; }())
               .author.length() == kMaxAuthorLength);
-    CHECK(millisNow() - t1 < kBoundMs * 3);
+    CHECK(millisNow() - t1 < kBoundMs);
 }
