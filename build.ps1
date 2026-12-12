@@ -37,9 +37,11 @@ function Do-Build {
     Invoke-Checked 'build' { & $cmake --build --preset $preset --parallel }
 }
 function Do-Test {
-    # Lokal wird das CPU-Budget (1 s fuer 10 s Audio, nur Release) erzwungen; CI setzt die Variable nicht.
+    # Lokal wird das CPU-Budget (1 s fuer 10 s Audio, nur Release) erzwungen. Auf geteilten CI-Runnern ist
+    # die Wanduhr-Messung nicht verlaesslich: dort setzt build.ps1 die Variable nicht (die CI misst das
+    # Budget in einem eigenen, nicht blockierenden Schritt).
     $previous = $env:DD_CPU_BUDGET
-    $env:DD_CPU_BUDGET = '1'
+    if ($env:GITHUB_ACTIONS -ne 'true') { $env:DD_CPU_BUDGET = '1' }
     try { Invoke-Checked 'test' { & $ctest --preset $preset } }
     finally { $env:DD_CPU_BUDGET = $previous }
 }

@@ -102,7 +102,7 @@ jobs:
           $staging = Join-Path $env:RUNNER_TEMP $name
           New-Item -ItemType Directory -Force $staging | Out-Null
           Copy-Item -Recurse "${{ matrix.bundle }}" $staging
-          Copy-Item LICENSE $staging
+          Copy-Item LICENSE, README.md $staging
           $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
           Compress-Archive -Path "$staging\*" -DestinationPath $zip -Force
           "zip=$zip" >> $env:GITHUB_OUTPUT
@@ -118,7 +118,7 @@ jobs:
           mkdir -p "$staging"
           codesign --force --deep -s - "${{ matrix.bundle }}"
           ditto "${{ matrix.bundle }}" "$staging/Dubgedrifted.vst3"
-          cp LICENSE "$staging"
+          cp LICENSE README.md "$staging"
           zip="$RUNNER_TEMP/$name.zip"
           ditto -c -k "$staging" "$zip"
           check="$RUNNER_TEMP/check"
@@ -137,7 +137,7 @@ jobs:
           staging="$RUNNER_TEMP/$name"
           mkdir -p "$staging"
           cp -r "${{ matrix.bundle }}" "$staging/"
-          cp LICENSE "$staging"
+          cp LICENSE README.md "$staging"
           zip="$RUNNER_TEMP/$name.zip"
           (cd "$staging" && zip -qr "$zip" .)
           echo "zip=$zip" >> "$GITHUB_OUTPUT"
@@ -165,6 +165,15 @@ jobs:
 
       - name: List artifacts
         run: ls -l dist
+
+      # A platform whose build, test, validation or packaging failed has no artifact. Publishing the others is
+      # intended, but a release without any build is not, and a partial release must be visible in the log.
+      - name: Check artifacts
+        run: |
+          count=$(find dist -maxdepth 1 -name '*.zip' | wc -l)
+          echo "$count of 3 platform archives"
+          if [ "$count" -eq 0 ]; then echo "::error::no platform archive was built"; exit 1; fi
+          if [ "$count" -lt 3 ]; then echo "::warning::only $count of 3 platform archives were built, the release will be incomplete"; fi
 
       - name: Write release notes
         run: |

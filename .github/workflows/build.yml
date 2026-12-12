@@ -89,6 +89,35 @@ jobs:
           unzip -q pluginval.zip -d pluginval-extract
           xvfb-run -a pluginval-extract/pluginval --strictness-level 5 --validate-in-process --validate "${{ matrix.bundle }}"
 
+      # ---- CPU budget (informational) ----
+      # The 1 s limit for 10 s of audio is a wall-clock measurement, which is unreliable on shared runners.
+      # It therefore never fails the pipeline: up to three attempts, the measurement of each is printed.
+      - name: CPU budget (Windows, non-blocking)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:DD_CPU_BUDGET = '1'
+          for ($i = 1; $i -le 3; $i++) {
+            Write-Host "CPU budget attempt $i of 3"
+            ctest --preset windows-release -R "cpu budget" -V
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+          }
+          exit 1
+
+      - name: CPU budget (macOS / Linux, non-blocking)
+        if: runner.os != 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: |
+          export DD_CPU_BUDGET=1
+          if [ "$RUNNER_OS" = macOS ]; then preset=macos-release; else preset=linux-release; fi
+          for i in 1 2 3; do
+            echo "CPU budget attempt $i of 3"
+            ctest --preset "$preset" -R "cpu budget" -V && exit 0
+          done
+          exit 1
+
       # ---- Artifact ----
       - name: Upload VST3 bundle
         uses: actions/upload-artifact@v7
