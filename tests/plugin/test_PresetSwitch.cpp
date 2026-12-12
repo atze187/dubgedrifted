@@ -336,7 +336,7 @@ TEST_CASE("without an active preset the default sound is the reference", "[proce
     CHECK(p.hasUnsavedChanges());
 }
 
-TEST_CASE("the active preset survives the host state, a random seed keeps a clean preset clean", "[processor][preset][state]")
+TEST_CASE("the active preset survives the host state and stays clean, also in random seed mode (the seed is kept)", "[processor][preset][state]")
 {
     Fixture fx;
     for (const bool random : {false, true})
@@ -354,7 +354,7 @@ TEST_CASE("the active preset survives the host state, a random seed keeps a clea
         CHECK(q.activePreset().bank == "Mine");
         CHECK(q.activePreset().name == "Sound 99");
         CHECK_FALSE(q.hasUnsavedChanges());
-        CHECK((q.getPluginState().seed != p.getPluginState().seed) == random);
+        CHECK(q.getPluginState().seed == p.getPluginState().seed); // der Host zieht keinen neuen Seed (R20)
 
         // Verändert gespeichert -> bleibt verändert.
         setParam(p.parameters(), "dd.reverb.mix", 0.66f);
