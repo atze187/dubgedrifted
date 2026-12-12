@@ -20,18 +20,12 @@ float scaleFor(int w, int h)
 }
 } // namespace
 
-void Editor::Slot::paint(juce::Graphics& g)
-{
-    g.setColour(panel::kLcd);
-    g.fillRect(getLocalBounds());
-    g.setColour(panel::kEdge);
-    g.drawRect(getLocalBounds(), 1);
-}
-
 Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(processor) {
     setLookAndFeel(&look_);
 
     addAndMakeVisible(presetBarSlot_);
+    presetBar_ = std::make_unique<PresetBar>(processor);
+    presetBarSlot_.addAndMakeVisible(*presetBar_);
 
     for (auto v : {View::Edit, View::Performance}) {
         auto& b = viewButton(v);
@@ -59,6 +53,7 @@ Editor::Editor(DubgedriftedProcessor& processor) : juce::AudioProcessorEditor(pr
 Editor::~Editor() {
     performanceView_.reset(); // stops its timer
     editView_.reset();
+    presetBar_.reset();       // stops its timer, closes an open dialog
     cpuMeter_.setSource({});  // stops the timer and drops the processor reference
     setLookAndFeel(nullptr);
 }
@@ -103,6 +98,7 @@ void Editor::resized() {
     editButton_.setBounds(row.removeFromRight(viewW));
     row.removeFromRight(gap);
     presetBarSlot_.setBounds(row);
+    presetBar_->setBounds(presetBarSlot_.getLocalBounds());
 
     auto content = juce::Rectangle<int>(0, headerH, getWidth(), getHeight() - headerH);
     content.reduce(margin, margin);

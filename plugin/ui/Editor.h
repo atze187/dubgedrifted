@@ -6,6 +6,7 @@
 #include "plugin/ui/EditView.h"
 #include "plugin/ui/PanelLook.h"
 #include "plugin/ui/PerformanceView.h"
+#include "plugin/ui/PresetBar.h"
 
 namespace dd::ui {
 
@@ -16,7 +17,7 @@ constexpr int kMinHeight = 560;
 constexpr int kMaxWidth = 1800;
 constexpr int kMaxHeight = 1400;
 
-// Editor frame: a header row (preset bar slot, Edit/Performance switch, CPU meter) above two content
+// Editor frame: a header row (preset bar, Edit/Performance switch, CPU meter) above two content
 // containers of which only the active one is visible. The header scales with the window; the
 // containers take the rest. The processor must outlive the editor.
 class Editor : public juce::AudioProcessorEditor {
@@ -40,18 +41,15 @@ public:
     juce::Component& performanceContent() { return performanceContent_; }
     PerformanceView& performanceView() { return *performanceView_; }
     juce::Component& presetBarSlot() { return presetBarSlot_; }
+    PresetBar& presetBar() { return *presetBar_; }
     CpuMeter& cpuMeter() { return cpuMeter_; }
     juce::TextButton& viewButton(View v) { return v == View::Edit ? editButton_ : performanceButton_; }
 
 private:
-    class Slot final : public juce::Component {
-    public:
-        void paint(juce::Graphics& g) override;
-    };
-
     PanelLook look_;
     View view_ = View::Edit;
-    Slot presetBarSlot_;
+    juce::Component presetBarSlot_; // holds the preset bar
+    std::unique_ptr<PresetBar> presetBar_;
     juce::TextButton editButton_{"EDIT"};
     juce::TextButton performanceButton_{"PERFORM"};
     CpuMeter cpuMeter_;

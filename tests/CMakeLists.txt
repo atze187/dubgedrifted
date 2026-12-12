@@ -33,7 +33,8 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/test_MatrixPanel.cpp
     plugin/test_ScopeBuffer.cpp
     plugin/test_Performance.cpp
-    plugin/test_PresetSwitch.cpp)
+    plugin/test_PresetSwitch.cpp
+    plugin/test_PresetBar.cpp)
 target_link_libraries(dd_plugin_tests PRIVATE
     dd_plugin_shared
     dd_plugin_ui
