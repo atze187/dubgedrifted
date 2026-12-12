@@ -163,6 +163,9 @@ public:
     const Engine& engineForTest() const { return engine_; }
     const PluginState& audioStateForTest() const { return handoff_.readBuffer().state; }
     bool presetFadeActiveForTest() const { return fade_ != Fade::None; }
+    // Die zwei Hälften von loadPreset einzeln (Anfrage gesehen, Zustand noch nicht übergeben).
+    std::uint32_t beginPresetSwitchForTest() { return beginPresetSwitch(); }
+    void finishPresetSwitchForTest(const Preset& p, std::uint32_t serial) { finishPresetSwitch(p, sanitize(p.state), "Test", serial); }
     int presetFadeLengthForTest() const { return fadeLen_; }
 #endif
 
@@ -183,6 +186,8 @@ private:
     };
 
     void publishLocked(bool reseed);
+    std::uint32_t beginPresetSwitch();
+    void finishPresetSwitch(const Preset& preset, PluginState next, const juce::String& bank, std::uint32_t serial);
     void syncLearnedLocked();
     void consumeState();           // Audio-Thread (oder prepareToPlay)
     void buildParams();            // Audio-Thread (oder prepareToPlay)

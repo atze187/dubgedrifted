@@ -194,11 +194,20 @@ void DubgedriftedProcessor::loadPreset(const Preset& preset, const juce::String&
     PluginState next = sanitize(preset.state);
     if (next.randomSeedOnLoad)
         next.seed = freshSeed(); // nicht deterministisch, steht danach im Zustand (und wird so gespeichert)
+    finishPresetSwitch(preset, std::move(next), bank, beginPresetSwitch());
+}
 
+std::uint32_t DubgedriftedProcessor::beginPresetSwitch()
+{
     // Zuerst anfordern: ab hier friert der Audio-Thread seine Parameter ein und blendet mit dem alten
-    // Klang aus; die Parameter- und Zustandswerte darunter übernimmt er erst am Nullpunkt der Blende,
+    // Klang aus; die Parameter- und Zustandswerte danach übernimmt er erst am Nullpunkt der Blende,
     // und erst wenn der Zustand mit diesem Zähler angekommen ist (presetSerial in Published).
-    const std::uint32_t serial = presetRequest_.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+    return presetRequest_.fetch_add(1u, std::memory_order_seq_cst) + 1u;
+}
+
+void DubgedriftedProcessor::finishPresetSwitch(const Preset& preset, PluginState next, const juce::String& bank,
+                                               std::uint32_t serial)
+{
     applyPresetValues(apvts_, preset);
     {
         const juce::ScopedLock sl(stateLock_);
@@ -313,12 +322,20 @@ void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
 {
     sampleRate_ = (std::isfinite(sampleRate) && sampleRate > 0.0) ? sampleRate : 48000.0;
     pendingReseed_.exchange(false, std::memory_order_acq_rel); // prepare startet ohnehin mit dem Seed
-    // Ein angefangener Preset-Wechsel gilt sofort (prepare startet die Engine mit dem neuen Zustand neu).
     fadeLen_ = std::max(1, static_cast<int>(std::lround(kPresetFadeSeconds * sampleRate_)));
     fadePos_ = fadeLen_;
     fade_ = Fade::None;
     presetSeen_ = presetRequest_.load(std::memory_order_seq_cst);
     consumeState();
+    // Ein fertig übergebener Preset-Wechsel gilt sofort (prepare startet die Engine mit dem neuen
+    // Zustand neu). Ist der Zustand der zuletzt angeforderten Ladung noch nicht da (loadPreset läuft auf
+    // einem anderen Thread gerade), bleibt der Wechsel offen: Stille (Hold), bis er ankommt, dann
+    // Neustart und Einblenden wie sonst.
+    if (handoff_.readBuffer().presetSerial != presetSeen_)
+    {
+        fadePos_ = 0;
+        fade_ = Fade::Hold;
+    }
     buildParams();
     // setParams vor prepare: die Engine übernimmt Seed, CC-Zuweisungen, Bypass und Reihenfolge
     // ohne Überblendung (Engine::prepare setzt die CC-Zuweisungen zurück und wendet sie neu an).
@@ -360,6 +377,10 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         heldParams_ = params_; // Kopie ohne Allokation (nur Arrays und Zahlen)
         buildParams();
     }
+    // Die APVTS-Werte liest buildParams relaxed; der Zaun ordnet sie vor das Lesen des Zählers (sonst
+    // dürfte z.B. ARM/Apple Silicon den Zähler früher lesen als die Werte und einen halb geschriebenen
+    // Parametersatz übersehen). Gegenstück: der seq_cst-fetch_add in beginPresetSwitch.
+    std::atomic_thread_fence(std::memory_order_acquire);
     const std::uint32_t request = presetRequest_.load(std::memory_order_seq_cst);
     if (request != presetSeen_)
     {
@@ -370,6 +391,13 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             fade_ = Fade::Out; // aus None: fadePos_ == fadeLen_; aus In: von der aktuellen Verstärkung aus
         }
     }
+    else if (reseed && fade_ == Fade::In)
+    {
+        // Host-Zustand mitten in der Einblendung: kein harter Neustart, sondern wie ein Preset-Wechsel
+        // von der aktuellen Verstärkung aus ausblenden; der Nullpunkt startet mit dem neuesten Zustand neu.
+        params_ = heldParams_;
+        fade_ = Fade::Out;
+    }
     if (fade_ == Fade::None || fade_ == Fade::In)
     {
         // Jeder Block: setParams ist billig (Kopie der Parameter, Änderungserkennung in der Engine).
@@ -377,8 +405,9 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
         if (reseed)
             engine_.reseed(handoff_.readBuffer().state.seed); // geladener Zustand: Neustart ohne Allokation
     }
-    // In Out/Hold entfällt ein reseed von setStateInformation: der Nullpunkt startet die Engine ohnehin
-    // mit dem dann neuesten Zustand neu.
+    // In Out/Hold (auch aus In, siehe oben) entfällt ein reseed von setStateInformation: der Nullpunkt
+    // startet die Engine ohnehin mit dem dann neuesten Zustand neu. Ohne Blende (None) bleibt es beim
+    // harten Neustart (bit-gleich zum Offline-Render, siehe Determinismus-Tests).
 
     const int learn = learnRequest_.exchange(-1, std::memory_order_acq_rel);
     if (learn >= 0 && learn < kNumCcAssignments)

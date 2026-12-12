@@ -422,3 +422,69 @@ TEST_CASE("preset bar and edit view snapshot", "[.snapshot]")
         write(ed.createComponentSnapshot(ed.getLocalBounds()), "edit_" + juce::String(size.x) + ".png");
     }
 }
+
+TEST_CASE("a failed save as leaves the live seed mode unchanged", "[presetbar]")
+{
+    Rig r;
+    r.bank("Mine", {full("One", Category::Drones, {}, "", 500.0, 11)});
+    // Ein Eintrag, den dieser Build überspringt: savePreset lehnt ab (BankHasUnreadableEntries), die
+    // Prüfungen davor (Name, Bank lesbar) bestehen.
+    const auto file = r.tmp.dir.getChildFile("Mine").getChildFile("bank.json");
+    auto text = file.loadFileAsString();
+    const int at = text.indexOf("\"presets\"");
+    REQUIRE(at >= 0);
+    const int open = text.indexOfChar(at, '[');
+    REQUIRE(open >= 0);
+    text = text.substring(0, open + 1) + " 42," + text.substring(open + 1);
+    REQUIRE(file.replaceWithText(text));
+    REQUIRE(r.store.readBank("Mine").skipped == 1);
+    const auto written = file.loadFileAsString(); // replaceWithText schreibt CRLF
+
+    Bar bar(r.proc);
+    bar.selectBank("Mine");
+    bar.requestLoad("One");
+    REQUIRE(bar.activePresetName() == "One");
+    REQUIRE_FALSE(r.proc.getPluginState().randomSeedOnLoad);
+    auto d = bar.saveAsDefaults();
+    d.name = "Two";
+    d.randomSeedOnLoad = true;
+    CHECK_FALSE(bar.submitSaveAs(d));
+    CHECK(bar.message().isNotEmpty());
+    CHECK_FALSE(r.proc.getPluginState().randomSeedOnLoad);
+    CHECK_FALSE(bar.hasUnsavedChanges());
+    CHECK(file.loadFileAsString() == written);
+}
+
+TEST_CASE("answering save on a factory preset opens save as and loads after it", "[presetbar]")
+{
+    Rig r;
+    r.bank("Mine", {});
+    Bar bar(r.proc);
+    bar.selectBank("Factory");
+    const auto names = bar.presetNames();
+    REQUIRE(names.size() >= 2);
+    bar.requestLoad(names[0]);
+    REQUIRE(bar.activePresetName() == names[0]);
+    setParam(r.proc.parameters(), "dd.reverb.mix", 0.42f);
+    const float changed = r.raw("dd.reverb.mix");
+
+    bar.requestLoad(names[1]);
+    REQUIRE(bar.mode() == Bar::Mode::ConfirmLoad);
+    bar.answerLoad(Bar::Answer::Save);
+    CHECK(bar.saveAsOpen());
+    CHECK(r.proc.activePreset().name == names[0]); // noch nicht geladen
+    CHECK(r.raw("dd.reverb.mix") == changed);
+
+    auto d = bar.saveAsDefaults();
+    REQUIRE(d.bank == "Mine");
+    REQUIRE(bar.submitSaveAs(d));
+    // Gespeichert (mit der Änderung) und danach das gewünschte Werkspreset geladen.
+    const auto stored = r.store.loadPreset("Mine", names[0]);
+    REQUIRE(stored.result.ok());
+    CHECK(static_cast<double>(stored.preset.parameters.getDynamicObject()->getProperty("dd.reverb.mix"))
+          == Catch::Approx(changed).epsilon(1e-5));
+    CHECK(r.proc.activePreset().bank == "Factory");
+    CHECK(r.proc.activePreset().name == names[1]);
+    CHECK_FALSE(bar.hasUnsavedChanges());
+    CHECK(bar.mode() == Bar::Mode::Normal);
+}

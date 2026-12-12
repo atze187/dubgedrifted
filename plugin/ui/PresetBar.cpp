@@ -911,20 +911,21 @@ bool PresetBar::submitSaveAs(const SaveDetails& details)
         bank = listed[i];
     }
 
-    // The seed mode is part of the sound: the live state takes it (same seed, no restart).
-    auto state = proc_.getPluginState();
-    if (state.randomSeedOnLoad != details.randomSeedOnLoad)
-    {
-        state.randomSeedOnLoad = details.randomSeedOnLoad;
-        proc_.setPluginState(state);
-    }
+    // The seed mode is part of the sound: the saved preset carries it, and only after a successful save
+    // does the live state take it too (same seed, no restart).
     const auto name = sanitizeName(details.name, kMaxPresetNameLength);
-    const auto preset = proc_.captureCurrent(name, details.category, sanitizeTags(details.tags),
-                                             sanitizeName(details.author, kMaxAuthorLength), details.description);
+    auto preset = proc_.captureCurrent(name, details.category, sanitizeTags(details.tags),
+                                       sanitizeName(details.author, kMaxAuthorLength), details.description);
+    preset.state.randomSeedOnLoad = details.randomSeedOnLoad;
     if (const auto r = store_.savePreset(bank, preset, false); !r.ok())
     {
         refuse(r.message);
         return false;
+    }
+    if (auto state = proc_.getPluginState(); state.randomSeedOnLoad != details.randomSeedOnLoad)
+    {
+        state.randomSeedOnLoad = details.randomSeedOnLoad;
+        proc_.setPluginState(state);
     }
     proc_.setActivePreset(bank, name);
     saveAsOpen_ = false;

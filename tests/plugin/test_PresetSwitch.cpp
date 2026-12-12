@@ -99,7 +99,7 @@ TEST_CASE("preset switch fades out over 50 ms, switches at the zero point and fa
 {
     Fixture fx;
     const auto rate = GENERATE(44100.0, 48000.0, 96000.0);
-    const auto block = GENERATE(64, 2048);
+    const auto block = GENERATE(1, 64, 2048, 8192);
     INFO("rate " << rate << " block " << block);
     const Preset a = sound(1111, 900.0, 0.0), b = sound(2222, 2500.0, 7.0);
     const int n = static_cast<int>(std::lround(DubgedriftedProcessor::kPresetFadeSeconds * rate));
@@ -195,7 +195,7 @@ TEST_CASE("a second preset request during the fade wins without a click", "[proc
         Out out;
         render(s, out, before, block);
         s.loadPreset(b, "Test");
-        render(s, out, block, block); // ein Block der Ausblendung (bei 2048: über den Nullpunkt hinaus)
+        render(s, out, block, block); // ein Block der Ausblendung (64 und 2048 < n = 2400: noch vor dem Nullpunkt)
         if (block < n)
         {
             REQUIRE(s.presetFadeActiveForTest());
@@ -364,4 +364,136 @@ TEST_CASE("the active preset survives the host state, a random seed keeps a clea
         r.setStateInformation(mb.getData(), static_cast<int>(mb.getSize()));
         CHECK(r.hasUnsavedChanges());
     }
+}
+
+TEST_CASE("a host state load during the fade-in fades out from the current gain and restarts at the zero point", "[processor][preset][fade]")
+{
+    Fixture fx;
+    const double rate = 48000.0;
+    const int block = GENERATE(64, 512);
+    INFO("block " << block);
+    const Preset a = sound(1111, 900.0, 0.0), b = sound(2222, 2500.0, 7.0), c = sound(3333, 1500.0, -5.0);
+    const int n = static_cast<int>(std::lround(DubgedriftedProcessor::kPresetFadeSeconds * rate));
+    const int before = block * (static_cast<int>(0.3 * rate) / block);
+    const int total = before + 6 * n + 8 * block;
+
+    // Host-Zustand mit Preset c (fester Seed): Referenz = dieser Zustand vor prepare geladen.
+    juce::MemoryBlock blob;
+    {
+        DubgedriftedProcessor src;
+        src.loadPreset(c, "Test");
+        src.getStateInformation(blob);
+    }
+    Out rc;
+    {
+        DubgedriftedProcessor r;
+        r.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+        prepare(r, rate, block);
+        render(r, rc, total, block);
+    }
+    const Out ra = reference(a, rate, block, total), rb = reference(b, rate, block, total);
+
+    DubgedriftedProcessor s;
+    s.loadPreset(a, "Test");
+    prepare(s, rate, block);
+    Out out;
+    render(s, out, before, block);
+    s.loadPreset(b, "Test");
+    const int zero1 = before + n;
+    // Bis in die Einblendung, aber nicht bis zu ihrem Ende.
+    while (static_cast<int>(out.l.size()) <= zero1 + n / 2)
+        render(s, out, block, block);
+    const int b1 = static_cast<int>(out.l.size());
+    const int p = b1 - zero1;
+    REQUIRE(p < n);
+    REQUIRE(s.presetFadeActiveForTest());
+    s.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    render(s, out, total - b1, block);
+    CHECK(s.engineForTest().seed() == 3333u);
+    CHECK_FALSE(s.presetFadeActiveForTest());
+
+    // Kein harter Neustart mitten in der Einblendung: b blendet ab p/n aus, nach p Samples kommt c von vorn.
+    const auto zero2 = static_cast<std::size_t>(b1 + p);
+    int bad = 0;
+    for (int j = 0; j < p; ++j)
+    {
+        const auto at = static_cast<std::size_t>(b1 + j);
+        const float g = static_cast<float>(p - 1 - j) / static_cast<float>(n);
+        bad += approxEq(out.l[at], rb.l[at - static_cast<std::size_t>(zero1)] * g) ? 0 : 1;
+    }
+    for (int m = 0; m < n; ++m)
+        bad += approxEq(out.l[zero2 + static_cast<std::size_t>(m)],
+                        rc.l[static_cast<std::size_t>(m)] * static_cast<float>(m + 1) / static_cast<float>(n)) ? 0 : 1;
+    CHECK(bad == 0);
+    const float bound =
+        std::max({maxStep(ra.l, 0, ra.l.size()), maxStep(rb.l, 0, rb.l.size()), maxStep(rc.l, 0, rc.l.size())}) + 1e-3f;
+    CHECK(maxStep(out.l, static_cast<std::size_t>(before) - 1, out.l.size()) <= bound);
+}
+
+TEST_CASE("the zero point waits in silence until the requested state has arrived", "[processor][preset][fade]")
+{
+    Fixture fx;
+    const double rate = 48000.0;
+    const int block = 256;
+    const Preset a = sound(1111, 900.0, 0.0), b = sound(2222, 2500.0, 7.0);
+    const int n = static_cast<int>(std::lround(DubgedriftedProcessor::kPresetFadeSeconds * rate));
+    const int before = block * 40;
+    const Out ra = reference(a, rate, block, before + 4 * n);
+    const Out rb = reference(b, rate, block, 4 * n);
+
+    DubgedriftedProcessor s;
+    s.loadPreset(a, "Test");
+    prepare(s, rate, block);
+    Out out;
+    render(s, out, before, block);
+    const auto serial = s.beginPresetSwitchForTest(); // Anfrage gesehen, Zustand noch nicht da
+    render(s, out, 2 * n, block);                     // ausblenden, dann Halten
+    CHECK(s.presetFadeActiveForTest());
+    CHECK(s.engineForTest().seed() == 1111u);
+    const auto t0 = static_cast<std::size_t>(before), un = static_cast<std::size_t>(n);
+    int badOut = 0;
+    for (std::size_t j = 0; j < un; ++j)
+        badOut += approxEq(out.l[t0 + j], ra.l[t0 + j] * static_cast<float>(n - 1 - static_cast<int>(j)) / static_cast<float>(n)) ? 0 : 1;
+    CHECK(badOut == 0);
+    CHECK(peak(out.l, t0 + un, out.l.size()) == 0.0f); // Halten: exakt still
+    CHECK(peak(out.r, t0 + un, out.r.size()) == 0.0f);
+
+    s.finishPresetSwitchForTest(b, serial);
+    const auto t1 = out.l.size(); // der Zustand gilt ab dem nächsten Blockanfang
+    render(s, out, 2 * n, block);
+    CHECK(s.engineForTest().seed() == 2222u);
+    int badIn = 0;
+    for (std::size_t m = 0; m < un; ++m)
+        badIn += approxEq(out.l[t1 + m], rb.l[m] * static_cast<float>(m + 1) / static_cast<float>(n)) ? 0 : 1;
+    CHECK(badIn == 0);
+}
+
+TEST_CASE("prepareToPlay during an unfinished preset load leaves the switch pending", "[processor][preset][fade]")
+{
+    Fixture fx;
+    const double rate = 48000.0;
+    const int block = 256;
+    const Preset a = sound(1111, 900.0, 0.0), b = sound(2222, 2500.0, 7.0);
+    const int n = static_cast<int>(std::lround(DubgedriftedProcessor::kPresetFadeSeconds * rate));
+    const Out rb = reference(b, rate, block, 4 * n);
+
+    DubgedriftedProcessor s;
+    s.loadPreset(a, "Test");
+    prepare(s, rate, block);
+    Out out;
+    render(s, out, 10 * block, block);
+    const auto serial = s.beginPresetSwitchForTest();
+    prepare(s, rate, block); // der Zustand ist noch nicht übergeben
+    CHECK(s.presetFadeActiveForTest());
+    render(s, out, block, block);
+    CHECK(peak(out.l, out.l.size() - static_cast<std::size_t>(block), out.l.size()) == 0.0f); // still bis der Zustand da ist
+    s.finishPresetSwitchForTest(b, serial);
+    const auto t1 = out.l.size();
+    render(s, out, 2 * n, block);
+    CHECK(s.engineForTest().seed() == 2222u);
+    CHECK_FALSE(s.presetFadeActiveForTest());
+    int badIn = 0;
+    for (std::size_t m = 0; m < static_cast<std::size_t>(n); ++m)
+        badIn += approxEq(out.l[t1 + m], rb.l[m] * static_cast<float>(m + 1) / static_cast<float>(n)) ? 0 : 1;
+    CHECK(badIn == 0);
 }
