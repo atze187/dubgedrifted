@@ -76,7 +76,7 @@ public:
     void noteOff(int note, float releaseVelocity);
     void allNotesOff();
     void controlChange(int cc, float v); // v 0..1
-    void pitchBend(float v);             // -1..1
+    void pitchBend(float v);             // -1..1; +-2 Halbtoene fest auf MIDI/BOTH-Oszillatoren, plus Quelle
     void aftertouch(float v);            // 0..1
 
     void startCcLearn(int slot);

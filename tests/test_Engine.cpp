@@ -882,3 +882,123 @@ TEST_CASE("meter reports the modulated value of each target", "[engine][meter]")
     CHECK(lo >= 20.0f);
     CHECK(hi <= 20000.0f);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Pitch Bend fest verdrahtet: +-2 Halbtoene auf MIDI- und BOTH-Oszillatoren, AUTO unberuehrt (R22)
+
+namespace {
+constexpr double kBendUp = 493.8833; // 440 Hz + 2 Halbtoene
+constexpr double kBendDown = 391.9954;
+
+EngineParams bendParams(dd::OscMode mode)
+{
+    EngineParams p = singleOsc(mode, dd::Waveform::Sine);
+    p.root = 69.0f; // AUTO: 440 Hz
+    p.env = {0.005f, 0.0f, 0.0f, 1.0f, 1.0f};
+    return p;
+}
+} // namespace
+
+TEST_CASE("pitch bend moves a midi oscillator by two semitones", "[engine][bend]")
+{
+    Engine e;
+    e.setParams(bendParams(dd::OscMode::Midi));
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{0, Event::On, 69, 0.8f},
+                                 {24000, Event::Bend, 0, 1.0f},
+                                 {48000, Event::Bend, 0, -1.0f},
+                                 {72000, Event::Bend, 0, 0.0f}};
+    const Stereo s = render(e, 0, 96000, 256, ev);
+    CHECK(std::abs(estimateFreq(slice(s.l, 4800, 14400)) - 440.0) < 0.5);
+    CHECK(std::abs(estimateFreq(slice(s.l, 24000 + 4800, 14400)) - kBendUp) < 0.7);
+    CHECK(std::abs(estimateFreq(slice(s.l, 48000 + 4800, 14400)) - kBendDown) < 0.7);
+    CHECK(std::abs(estimateFreq(slice(s.l, 72000 + 4800, 14400)) - 440.0) < 0.5);
+    // halber Ausschlag = ein Halbton
+    Engine h;
+    h.setParams(bendParams(dd::OscMode::Midi));
+    h.prepare(kSr, 512);
+    const Stereo half = render(h, 0, 24000, 256, {{0, Event::On, 69, 0.8f}, {2000, Event::Bend, 0, 0.5f}});
+    CHECK(std::abs(estimateFreq(slice(half.l, 9600, 14400)) - 466.164) < 0.7);
+}
+
+TEST_CASE("pitch bend does not move an auto oscillator", "[engine][bend]")
+{
+    Engine e;
+    e.setParams(bendParams(dd::OscMode::Auto));
+    e.prepare(kSr, 512);
+    const std::vector<Event> ev {{12000, Event::Bend, 0, 1.0f}};
+    const Stereo s = render(e, 0, 48000, 256, ev);
+    CHECK(std::abs(estimateFreq(slice(s.l, 4800, 4800)) - 440.0) < 0.5);
+    CHECK(std::abs(estimateFreq(slice(s.l, 24000, 14400)) - 440.0) < 0.5);
+
+    // und bit-identisch zu einem Lauf ohne Bend
+    Engine n;
+    n.setParams(bendParams(dd::OscMode::Auto));
+    n.prepare(kSr, 512);
+    const Stereo plain = render(n, 0, 48000, 256, {});
+    CHECK(bitEqual(s.l, plain.l));
+    CHECK(bitEqual(s.r, plain.r));
+}
+
+TEST_CASE("pitch bend on a both oscillator only applies while a note is held", "[engine][bend]")
+{
+    Engine e;
+    e.setParams(bendParams(dd::OscMode::Both));
+    e.prepare(kSr, 512);
+    // Bend ohne Note: der feste Ton (Root) bleibt; mit Note 69 (440 Hz) folgt er dem Bend.
+    const std::vector<Event> ev {{2000, Event::Bend, 0, 1.0f},
+                                 {24000, Event::On, 69, 0.8f},
+                                 {48000, Event::Off, 69, 0.5f}};
+    const Stereo s = render(e, 0, 72000, 256, ev);
+    CHECK(std::abs(estimateFreq(slice(s.l, 9600, 9600)) - 440.0) < 0.5);
+    CHECK(std::abs(estimateFreq(slice(s.l, 24000 + 9600, 14400)) - kBendUp) < 0.7);
+    CHECK(std::abs(estimateFreq(slice(s.l, 48000 + 9600, 9600)) - 440.0) < 0.5); // nach Note-Off wieder der feste Ton
+}
+
+TEST_CASE("pitch bend at its neutral value changes nothing", "[engine][bend]")
+{
+    auto ev = richEvents();
+    auto neutral = ev;
+    for (auto& x : neutral)
+        if (x.kind == Event::Bend)
+            x.v = 0.0f;
+    ev.erase(std::remove_if(ev.begin(), ev.end(), [](const Event& x) { return x.kind == Event::Bend; }), ev.end());
+
+    Engine a, b;
+    a.setParams(richParams(77));
+    b.setParams(richParams(77));
+    a.prepare(kSr, 256);
+    b.prepare(kSr, 256);
+    const Stereo ra = render(a, 0, 72000, 256, ev);
+    const Stereo rb = render(b, 0, 72000, 256, neutral);
+    CHECK(bitEqual(ra.l, rb.l));
+    CHECK(bitEqual(ra.r, rb.r));
+}
+
+TEST_CASE("identical output for all block sizes while the pitch wheel moves", "[engine][bend]")
+{
+    EngineParams p = richParams(5);
+    p.osc[3].mode = dd::OscMode::Both;
+    std::vector<Event> ev = richEvents();
+    for (int i = 0; i < 40; ++i)
+        ev.push_back({1200 + i * 1583, Event::Bend, 0, std::sin(0.37f * static_cast<float>(i))});
+    std::stable_sort(ev.begin(), ev.end(), [](const Event& x, const Event& y) { return x.at < y.at; });
+    constexpr int total = 72000;
+
+    Engine ref;
+    ref.setParams(p);
+    ref.prepare(kSr, 4096);
+    const Stereo r = render(ref, 0, total, 4096, ev);
+    REQUIRE(allFinite(r.l));
+    REQUIRE(db(ddtest::rms(r.l)) > -50.0);
+    for (int block : {1, 7, 64, 256})
+    {
+        INFO("block " << block);
+        Engine e;
+        e.setParams(p);
+        e.prepare(kSr, 4096);
+        const Stereo s = render(e, 0, total, block, ev);
+        CHECK(bitEqual(s.l, r.l));
+        CHECK(bitEqual(s.r, r.r));
+    }
+}

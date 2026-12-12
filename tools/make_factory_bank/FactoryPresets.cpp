@@ -294,7 +294,7 @@ void endlessFog(Builder& b)
     b.groupName(1, "Space");
     b.slot(16, S::ModWheel, T::FilterCutoff, 0.5f);
     b.slot(17, S::Aftertouch, T::ReverbMix, 0.2f);
-    b.slot(18, S::PitchBend, T::Osc4Pitch, 0.08f);
+    b.slot(18, S::PitchBend, T::FilterCutoff, 0.12f); // der Pitch-Bend selbst ist fest auf MIDI/BOTH-Oszillatoren verdrahtet
     b.groupName(2, "Perform");
 }
 

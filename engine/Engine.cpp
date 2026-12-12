@@ -15,6 +15,7 @@ constexpr double kDefaultBpm = 120.0;
 constexpr float kVoiceRampSec = 0.005f;   // Voice-Gain: Einblenden, Ausblenden, Ducking beim Stehlen
 constexpr float kSustainSmoothSec = 0.01f; // Glättung von Sustain-Änderungen
 constexpr float kMinPitch = -48.0f;        // MIDI-Notennummern, Grenzen der Gesamttonhöhe
+constexpr float kPitchBendSemitones = 2.0f; // fest verdrahteter Pitch-Bend-Umfang auf MIDI- und BOTH-Oszillatoren (spec 2)
 constexpr float kMaxPitch = 160.0f;
 
 // Bereiche für die Reverb-Decay- und Shimmer-Tone-Ziele (logarithmisch normiert 0..1).
@@ -570,20 +571,34 @@ float Engine::oscFreq(int i) const
     const OscParams& o = applied_.osc[si];
     const float root = std::clamp(fin(params_.root, 48.0f), 0.0f, 127.0f);
     float note = root;
+    // Pitch Bend ist fest auf MIDI- und BOTH-Oszillatoren verdrahtet (+-kPitchBendSemitones), AUTO bleibt
+    // unberuehrt. Er gilt nur, solange der Oszillator eine Note spielt (wie die Note den festen Ton
+    // ersetzt): MIDI ab der ersten Note (auch im Release, die Tonhoehe bleibt stehen), BOTH nur bei
+    // gehaltener Note, ohne Note klingt der feste Ton unverbogen. Der Wert kommt aus dem geglaetteten
+    // Pitch-Bend-Quellwert am 16-Sample-Raster und wird wie jede Tonhoehe zwischen den Rasterpunkten
+    // interpoliert; bei neutralem Rad ist der Zusatz exakt 0 und der Klang bitgleich.
+    float bendSemitones = 0.0f;
+    const float bend = sources_[static_cast<std::size_t>(Source::PitchBend)] * kPitchBendSemitones;
     if (o.mode == OscMode::Midi)
     {
         if (voice_[si].note >= 0)
+        {
             note = static_cast<float>(voice_[si].note); // bleibt im Release stehen
+            bendSemitones = bend;
+        }
     }
     else if (o.mode == OscMode::Both)
     {
         const int held = alloc_.noteFor(i);
         if (held >= 0)
+        {
             note = static_cast<float>(held);
+            bendSemitones = bend;
+        }
     }
     const float semis = modulatedValue(oscTarget(i, 0), params_.osc[si].semitones, mod(oscTarget(i, 0)));
     const float cents = modulatedValue(oscTarget(i, 1), params_.osc[si].cents, mod(oscTarget(i, 1)));
-    const float pitch = std::clamp(note + semis + cents * 0.01f, kMinPitch, kMaxPitch);
+    const float pitch = std::clamp(note + semis + cents * 0.01f + bendSemitones, kMinPitch, kMaxPitch);
     const float hz = 440.0f * std::exp2((pitch - 69.0f) / 12.0f);
     return std::min(hz, 0.49f * static_cast<float>(sr_));
 }
