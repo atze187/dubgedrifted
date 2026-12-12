@@ -87,7 +87,7 @@ jobs:
           (cd tools/vst3validator && cmake --preset validator-linux && cmake --build --preset validator-linux --parallel)
           validator=$(find build-linux/vst3validator -type f -name validator | head -n 1)
           test -n "$validator"
-          "$validator" "${{ matrix.bundle }}"
+          xvfb-run -a "$validator" "${{ matrix.bundle }}"
           curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip"
           unzip -q pluginval.zip -d pluginval-extract
           xvfb-run -a pluginval-extract/pluginval --strictness-level 5 --validate-in-process --validate "${{ matrix.bundle }}"
@@ -152,8 +152,10 @@ jobs:
 
   publish:
     needs: build
-    # Publish whatever platforms built; one failing platform must not block the others.
-    if: ${{ !cancelled() }}
+    # All or nothing: publish only when all three platform builds (build, test, validation, packaging) succeeded.
+    # A failing platform means no release at all. A deliberate partial release is not supported: a manual run
+    # (workflow_dispatch) still builds and uploads the archives as workflow artifacts.
+    if: ${{ needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download build artifacts
@@ -166,14 +168,13 @@ jobs:
       - name: List artifacts
         run: ls -l dist
 
-      # A platform whose build, test, validation or packaging failed has no artifact. Publishing the others is
-      # intended, but a release without any build is not, and a partial release must be visible in the log.
+      # The publish job runs only after all three platform builds succeeded. This is a second line of defence:
+      # fewer or more than three archives means something is wrong, and nothing is published.
       - name: Check artifacts
         run: |
           count=$(find dist -maxdepth 1 -name '*.zip' | wc -l)
           echo "$count of 3 platform archives"
-          if [ "$count" -eq 0 ]; then echo "::error::no platform archive was built"; exit 1; fi
-          if [ "$count" -lt 3 ]; then echo "::warning::only $count of 3 platform archives were built, the release will be incomplete"; fi
+          if [ "$count" -ne 3 ]; then echo "::error::expected exactly 3 platform archives, found $count"; exit 1; fi
 
       - name: Write release notes
         run: |
