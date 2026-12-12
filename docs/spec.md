@@ -6,7 +6,12 @@ Es arbeitet vollständig autonom, rein per MIDI gespielt oder in einer Kombinati
 **Status der Einträge:**
 - **Entschieden** – im Gespräch bestätigt.
 - **Annahme** – als Vorschlag genannt und nicht widersprochen. Vor der Umsetzung kurz gegenprüfen.
-- **Offen** – noch nicht besprochen.
+- **Offen** – noch nicht besprochen oder erst mit Hörtests bzw. im Host zu klären.
+
+**Stand der Umsetzung (Version 1):** Alle Blöcke dieser Spezifikation sind gebaut. Einträge, die sich beim Bauen als
+beschlossen erwiesen oder per Entscheidung im Verlauf geändert wurden, sind entsprechend markiert. Wo das Gebaute vom
+Ursprungstext abweicht, steht es am jeweiligen Eintrag und gesammelt am Ende unter "Abweichungen von der
+ursprünglichen Planung". Offen bleiben nur Punkte, die Hörtests oder einen echten Host brauchen.
 
 ---
 
@@ -15,9 +20,9 @@ Es arbeitet vollständig autonom, rein per MIDI gespielt oder in einer Kombinati
 | Thema | Stand | Festlegung |
 |---|---|---|
 | Format und Plattformen | Entschieden | VST3 auf Windows, macOS und Linux. Kein AU, CLAP oder AAX in Version 1. |
-| Framework | Entschieden | JUCE, per CMake `FetchContent` wie in `dubgefahren` und `dubcycling`. Version aus dem dortigen Pin übernehmen (noch nachsehen). Tests mit Catch2. |
+| Framework | Entschieden | JUCE, per CMake `FetchContent` wie in `dubgefahren` und `dubcycling`. Gebaut mit JUCE 8.0.15 und Catch2 v3.16.0 (Pins in `CMakeLists.txt`). Tests mit Catch2. |
 | Lizenz | Entschieden | AGPL-3.0, wie die Schwesterprojekte (JUCE steht ebenfalls unter AGPL-3.0). Eingebundene Libs müssen kompatibel sein. |
-| Projektstruktur | Annahme | Wie die Schwesterprojekte: `engine/`, `plugin/`, `tests/`, `tools/`, `docs/`, `build.ps1`, `CMakePresets.json`. |
+| Projektstruktur | Entschieden | Wie die Schwesterprojekte: `engine/`, `plugin/`, `tests/`, `tools/`, `docs/`, `build.ps1`, `CMakePresets.json`. |
 | Validierung | Entschieden (CLAUDE.md) | `tools/vst3validator` (Presets für windows/macos/linux), `build.ps1 validate` mit Steinberg-Validator und pluginval (Strictness 5), Validierung in der CI auf jeder Plattform vor dem Packaging. Linux: `libgtk-3-dev libgtkmm-3.0-dev`, Validator und pluginval unter `xvfb-run`. |
 
 ---
@@ -43,12 +48,12 @@ Es arbeitet vollständig autonom, rein per MIDI gespielt oder in einer Kombinati
 
 ### Globale MIDI-Werte
 
-- Velocity, Aftertouch und Release Velocity gelten **global**, mit dem Wert der **zuletzt gespielten Note**. (Annahme, siehe Abschnitt 2 des Gesprächs.)
+- Velocity, Aftertouch und Release Velocity gelten **global**, mit dem Wert der **zuletzt gespielten Note**. (Annahme, so umgesetzt.)
 - Pitch Bend wirkt nicht fest auf AUTO-Oszillatoren. Wer das möchte, routet Pitch Bend → Pitch über die Matrix.
 
 ### Tonhöhe der AUTO-Oszillatoren
 
-- Fester Wert pro Oszillator in Halbtönen und Cent, plus ein **globaler Root-Parameter**. (Annahme)
+- Fester Wert pro Oszillator in Halbtönen und Cent, plus ein **globaler Root-Parameter** (`dd.global.root`). (Annahme, so umgesetzt.)
 - Bei BOTH ersetzt die gehaltene Note die feste Tonhöhe. Nach dem Loslassen kehrt der Oszillator zur festen Tonhöhe zurück.
 
 ### MIDI ein- und ausschalten
@@ -80,7 +85,8 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 - Basis: `dubgefahren/engine/Oscillator.*` (PolyBLEP für Saw und Square, Frequenz pro Sample übergebbar).
 - Anpassungen gegenüber dem Vorbild:
   - **Noise** ergänzen.
-  - **Wave Shape** als Modulationsziel: stufenloses Überblenden zwischen den Wellenformen (Annahme: Sine → Triangle → Saw → Square), zusätzlich Pulsbreite.
+  - **Wave Shape** als Modulationsziel: stufenloses Überblenden zwischen den Wellenformen (Sine → Triangle → Saw → Square, gebaut).
+  - **Pulsbreite: in Version 1 zurückgestellt (Entschieden).** Der Square bleibt fest bei 50 % Tastverhältnis, es gibt weder einen Parameter noch ein Matrix-Ziel dafür. Nachrüsten heißt: Parameter `pulseWidth` einführen und die zweite Flanke bei `p + pw` setzen.
   - Phase als `double` (Schwebungen von 0,01 Hz).
   - Triangle bleibt vorerst nicht bandbegrenzt.
 - **Stereo Width (Entschieden):** Phasenversatz zwischen links und rechts pro Oszillator, **begrenzt auf etwa 120°**. Unisono mit verstimmten Instanzen ist eine mögliche spätere Erweiterung.
@@ -88,7 +94,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 
 ### 3.2 Filter
 
-- State-Variable-Filter, 12 dB, Modi Lowpass, Highpass, Bandpass, Notch (stufenlos überblendbar). Resonanz, Drive, Mix. (Annahme)
+- State-Variable-Filter, 12 dB, Modi Lowpass, Highpass, Bandpass, Notch (stufenlos überblendbar, ein Regler `Type`). Resonanz, Drive, Mix. (Umgesetzt wie beschrieben.)
 - Basis: `dubgefahren/engine/SvFilter.*` (TPT, LP → BP → HP). **Notch ergänzen** (Mischung aus LP und HP). Drive und Mix kommen neu dazu.
 - Modulation im Kontrollraster (etwa alle 16 Samples) mit Interpolation, weil `setParams` einen `tan()`-Aufruf enthält.
 
@@ -98,6 +104,8 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 - **Resonator:** Comb-Filter mit Frequenz und Feedback. Die Frequenz folgt **nicht** der MIDI-Note (Tracking über die Matrix möglich). (Annahme)
 - **Bitcrusher (entschieden: Teil von Texture):** Bit-Tiefe, Sample-Rate-Reduktion (Sample-and-Hold) und Mix. Basis ist `dubcycling/engine/fx/Bitcrush.*` (Quantisierung mit Mid-Tread, damit Stille exakt 0 bleibt, Mix mit 10 ms Glättung, Haltezeit 1 bis 64 Samples). Anpassungen: die Haltezeit wird als **Bruchteil** über einen Phasenakkumulator geführt statt in ganzen Samples, damit Modulation der Rate nicht stufig klingt, und Bit-Tiefe wird weich interpoliert. Der Bitcrusher arbeitet bewusst **ohne** Oversampling (das Aliasing ist gewollt).
 - Dank ADAA ist beim Saturator **kein Oversampling** nötig. Der Resonator ist linear und braucht es ebenfalls nicht.
+- **Offen (Hörtest):** Die Annahme "ADAA genügt" ist nicht bestätigt. ADAA erster Ordnung unterdrückt Aliasing bei hartem Clipping nur begrenzt (gemessen: bei Drive 1 reicht der Aliasing-Abstand nur bis etwa −14 dB, bei geringer Aussteuerung und Drive 0,3 bis etwa −65 dB; der ursprünglich geplante Test mit −50 dB bei Drive 1 ist mit ADAA erster Ordnung nicht erreichbar). Klingt starker Drive im Hörtest zu rau, wird **2fach-Oversampling nur um den Saturator** nachgerüstet (Kosten: CPU).
+- Bitcrusher-Rate: die Haltezeit wird als Bruchteil geführt (wie beschrieben). Die Modulation der Rate erzeugt keine neuen Spektrallinien über die statischen Fälle hinaus (gemessen), das Aliasing des Crushers selbst bleibt gewollt.
 
 ### 3.4 Dub Delay
 
@@ -109,14 +117,16 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 
 ### 3.5 Reverb und Shimmer
 
-- **Reverb:** FDN-Hall mit Size, Decay, Damping, Mix und **Freeze** (hält den Hall unendlich, **entschieden**). (Algorithmus ist eine Annahme.)
-- **Shimmer: parallel zum Reverb (entschieden)**, mit eigenem Hallzweig und Pitch-Shift-Feedback. Parameter: Amount, Mix, Feedback, Pitch Shift (frei in Halbtönen, Standard +12, granular), Diffusion, Tone.
+- **Reverb:** FDN-Hall mit Size, Decay, Damping, Mix und **Freeze** (hält den Hall unendlich, **entschieden**). (FDN umgesetzt.)
+  - **Freeze (Entschieden, abweichend vom Ursprungstext):** Im eingefrorenen Zustand wird der Dämpfungs-Tiefpass **abgeflacht** (Schleifenverstärkung 1, Fahne spektral flach), denn ein verlustbehafteter Tiefpass in einer Schleife mit Verstärkung 1 hält die Fahne nicht innerhalb von 1 dB über 30 s. Eine eingefrorene Fahne verliert dadurch ihre Dämpfungsfarbe. Beim Ausschalten klingt der Hall normal ab.
+  - **Werkspresets laden immer mit Freeze aus (Entschieden):** Das Einfrieren ist eine Spielgeste (Schalter in der Performance-Ansicht). Ein Vorlauf der Engine, der den Hall schon beim Laden eingefroren aufbaut, ist nicht Teil von Version 1. *Frozen Horizon* und *Frozen Choir* haben lange Decay-Zeiten (≥ 25 s) und weisen in der Beschreibung darauf hin.
+- **Shimmer: parallel zum Reverb (entschieden)**, mit eigenem Hallzweig und Pitch-Shift-Feedback. Parameter: Amount, Mix, Feedback, Pitch Shift (frei in Halbtönen, Standard +12, granular), Diffusion, Tone. **Amount** ist der Pegel des pitch-verschobenen Signals, das in das Feedback des Shimmer-Hallzweigs eingespeist wird; **Mix** ist der Nasspegel des Shimmer-Zweigs im Ausgang (Entschieden bei der Umsetzung, da die ursprüngliche Spezifikation beide ohne Definition nennt). Im Feedback des Shimmers regelt zusätzlich ein RMS-Regler den Pegel, weil `tanh` allein im 60-s-Test Spitzen von etwa 4,5 zuließ.
 - In `dubgefahren` gibt es nur einen Spring-Reverb, der Hall und der Shimmer werden neu gebaut.
 
 ### 3.6 Output
 
 - Pan, Width, Volume.
-- **Limiter** immer am Ende: `dubgefahren/engine/Limiter.h` (Peak-Limiter, Decke −0,3 dBFS, 100 ms Release, stereo-verkoppelt).
+- **Limiter** immer am Ende: `dubgefahren/engine/Limiter.h` (Peak-Limiter, Decke −0,3 dBFS, 100 ms Release, stereo-verkoppelt; übernommen).
 - Delay und Shimmer begrenzen ihr Feedback zusätzlich intern.
 
 ---
@@ -138,7 +148,8 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 
 - **Wellenformen:** Sine, Triangle, Saw Up, Saw Down, Square, Random, Sample & Hold. (Der vorhandene `Lfo` in `dubgefahren` ist zu einfach und wird neu geschrieben. Nur die Seed-Ableitung wird wiederverwendet.)
-- **Rate-Einheit:** Hz oder Tempo Sync, getrennte Auswahl. Hz bis nach unten etwa 0,001 Hz (Annahme).
+- **Rate-Einheit:** Hz oder Tempo Sync, getrennte Auswahl. Hz von 0,001 bis 50 Hz (umgesetzt).
+- **Tempo Sync und Matrix-Ziel "Rate" (Entschieden):** Bei eingeschaltetem Sync kommt die Rate allein aus Notenwert und Host-Tempo. Das Matrix-Ziel "LFO Rate" des betreffenden LFOs wird dann **ignoriert**; die Rate-Modulation wirkt nur im Hz-Modus.
 - **Tempo Sync:** Notenwerte von 1/32 bis **64 Takte** (**entschieden**), jeweils normal, punktiert und als Triole. Wichtige lange Werte: 1, 2, 4, 8, 16, 32, 64 Takte.
 - **Host Lock** (An/Aus): Aus, der LFO läuft frei ab dem Laden. An, die Phase folgt der Transportposition. Beide Schalter sind unabhängig, alle vier Kombinationen gelten.
 - Bei Transportsprüngen **gleitet** die Phase nach (einige hundert Millisekunden, **entschieden**).
@@ -187,7 +198,11 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - Bei Noise steuert er die **Farbe** (Tiefpass über das Rauschen, von dunkel bis hell).
 - Zusätzlich gibt es eine **feste Auswahl** der fünf Wellenformen (Sine, Triangle, Saw, Square, Noise), damit sie direkt anwählbar bleiben. Wave Shape verschiebt die Basis, die die Auswahl bestimmt.
 
-**Offen:** Glättung der Delay-Zeit-Modulation (das Gleiten im TapeDelay deckt das teilweise ab).
+**Ziel-Skalierung (Entschieden bei der Umsetzung):** Die Spezifikation nannte keine Zuordnung von Amount 1,0 zu einem Wert. Gebaut ist `targetRange(Target)` in `engine/ModIds.h`: Vollausschlag in der natürlichen Einheit des Ziels (Oktaven: Cutoff 5, Resonator-Frequenz 4, Delay-Zeit 2, LFO- und Drift-Rate 4; Halbtöne: Pitch 24, Shimmer-Pitch 12; Cent: Fine Tune 100; Bit: Bit-Tiefe 15; Samples: Crush-Rate 63; dB: Output-Volume 24; sonst 1,0). Der Verbraucher klemmt auf den Parameterbereich. Die Werte sind pro Ziel mit einer Zeile änderbar.
+
+**Anzeige der Modulation (Entschieden, gebaut):** Pro Ziel meldet die Engine den modulierten Wert (73 Ziele, relaxed Atomics, am Blockende geschrieben, ohne Eingriff in das DSP). Der Regler zeigt **pro Ziel einen Streifen** von Einstellwert zu moduliertem Wert, solange das Ziel geroutet ist. Bei Tempo-Sync des Delays zeigt der Zeit-Regler keinen Streifen für die freie Zeit.
+
+**Offen:** Glättung der Delay-Zeit-Modulation (das Gleiten im TapeDelay deckt das teilweise ab; im Hörtest zu prüfen).
 
 ---
 
@@ -238,15 +253,17 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 **Annahmen (nicht ausdrücklich bestätigt):**
 - Keine Curve pro Routing in Version 1.
 - Jeder der vier Effektblöcke ist einzeln ein- und ausschaltbar (Bypass).
-- Preset-Wechsel: harter Wechsel mit kurzer Ausblendung, Rückfrage bei ungespeicherten Änderungen (wie `PresetBar` in dubcycling).
+- Preset-Wechsel: harter Wechsel mit kurzer Ausblendung, Rückfrage bei ungespeicherten Änderungen (wie `PresetBar` in dubcycling). **Umgesetzt (Entschieden):** Der Audiothread blendet über 50 ms mit den bisherigen Parametern aus, übernimmt am Nullpunkt den neuen Klang, startet die Engine neu (Seed, Zustand der Oszillatoren, Modulatoren und Effektfahnen; **gehaltene MIDI-Noten enden dabei und werden nicht wiederholt**) und blendet über 50 ms ein. Ein weiterer Wechsel während der Blende: der letzte gewinnt, aus dem Einblenden wird von der aktuellen Lautstärke aus ausgeblendet (kein Sprung). Ohne laufendes Audio gilt der Wechsel beim nächsten `prepareToPlay`. Das Wiederholen gehaltener Noten nach dem Neustart ist nicht Teil von Version 1.
 - Umordnen der Effektblöcke per Drag-and-Drop, Änderung erst beim Loslassen (Vorbild `FxList` und `FxOrder` in dubcycling).
-- Modulierte Regler zeigen den modulierten Wert live (heller Streifen auf dem Segmentregler).
-- Scopes pro LFO, Drift und Random. Bei sehr langsamen Quellen ein Positionspunkt statt eines Verlaufs. UI-Timer etwa 30 Hz, Werte aus dem Audiothread über Atomics.
+- Modulierte Regler zeigen den modulierten Wert live (heller Streifen auf dem Segmentregler). **Umgesetzt**, siehe 4.4: pro Ziel ein Streifen für alle 73 Ziele.
+- Scopes pro LFO, Drift und Random. Bei sehr langsamen Quellen ein Positionspunkt statt eines Verlaufs. UI-Timer etwa 30 Hz, Werte aus dem Audiothread über Atomics. **Umgesetzt**; die Positionspunkt-Darstellung gilt im Modulationsstreifen der Performance-Ansicht ebenso.
 - Reglerverhalten: Shift für fein, Doppelklick für Standardwert, Mausrad, Rate logarithmisch (im Sync-Modus Stufen).
-- Fenster skalierbar, Startgröße etwa 1200 × 760 (dubcycling: 900 × 660, Grenzen bis 1800 × 1400).
+- Fenster skalierbar, Startgröße 1200 × 760, Grenzen **900 × 560 bis 1800 × 1400** (umgesetzt). Bei 900 × 560 überlappt nichts (per Test geprüft); wie es im Host aussieht, ist noch zu prüfen.
 - Kein Undo/Redo in Version 1. Tooltips mit Parametername und Wert.
 
-**Oszillator-Anzeige (entschieden):** Tonhöhe in Halbtönen und Cent mit Notenname (C3 usw., bezogen auf den globalen Root). Bei MIDI und BOTH zusätzlich die aktuell gespielte Note.
+**Oszillator-Anzeige (entschieden, gebaut):** Tonhöhe in Halbtönen und Cent mit Notenname (C3 usw., bezogen auf den globalen Root). Bei MIDI und BOTH zusätzlich die aktuell gespielte Note (Notenname). **Einschränkung:** Die MIDI-Note 0 wird in dieser Anzeige nicht dargestellt (der Wert 0 bedeutet "keine Note"). Auf AUTO-Oszillatoren erscheint keine gespielte Note.
+
+**Regler-Beschriftung (Entschieden bei der Umsetzung):** Die Zahlenfelder der Regler zeigen Einheiten und sinnvolle Nachkommastellen (zentrale Zuordnung in `plugin/ui/ParamText.cpp`, Eingabe wird so gelesen, wie sie angezeigt wird, etwa Cent, Prozent, dB und Hz).
 
 **Ansichten (entschieden):** Das Plugin hat eine **Edit-Ansicht** und eine **Performance-Ansicht**. Die Performance-Ansicht visualisiert das Signal in geeigneter Form.
 
@@ -277,42 +294,76 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - Die Regler sind nicht frei wählbar. Eine Zuordnungsoberfläche kann später ergänzt werden.
 - Die Daten für die Anzeige kommen vom Audiothread über lock-freie Puffer, die Berechnung (FFT) läuft im UI-Thread.
 
-**Offen:** genaues Layout der übrigen Performance-Ansicht (Modulationsstreifen, Regler).
+**Gebaute Performance-Ansicht (Entschieden, ersetzt "Offen: genaues Layout"):**
+- Die drei Graphen sind Zellenraster mit einheitlicher Zelle: Raster 5 px, Zelle 4 px. Spektrum 90 Bänder (30 Hz bis 18 kHz, logarithmisch) × 24 Segmente; Spektrogramm 90 Spalten × 30 Zeilen über 60 s (6 Farbstufen; drei Bänder je Zeile); Vektorskop 36 × 36 Zellen mit einem Nachleuchten von etwa 0,3 s. Die Zellen wachsen nicht mit dem Fenster mit, das Raster ist an die Breite gebunden.
+- **Modulationsstreifen:** 11 Kacheln (LFO 1 bis 4, Drift 1 bis 4, Random 1 und 2, Envelope). Der Streifen zeigt **nur Quellen, die in der Matrix als Quelle oder Amount-Modulator eines aktiven Slots geroutet sind**; langsame Quellen mit Positionspunkt statt Verlauf. Die MIDI-Quellen und CC-Slots haben keine Kachel.
+- **Regler:** Output-Volume, Delay-Feedback, Reverb-Mix, Shimmer-Mix, Filter-Cutoff, Reverb-Freeze (Schalter), Oszillator-Modus pro Oszillator (AUTO / MIDI / BOTH) und Bypass der vier Effektblöcke, wie angenommen.
+- Kein Zeichnen und kein FFT, wenn das Fenster nicht sichtbar oder die Edit-Ansicht offen ist. Nach einigen leeren Ticks (Host gestoppt oder Bypass) klingen die Anzeigen ab.
+- **Polish-Schuld:** Bei 1200 × 760 bleibt zwischen Modulationsstreifen und Reglern etwa 150 px freie Fläche, und der Streifen der LFO-/Envelope-Scopes ist hoch. Vorschlag: `kStripMaxH` senken und die Regler unten verankern. Rein optisch, noch nicht behoben.
+
+**Edit-Ansicht, wie gebaut:** Unter der Effektkette sitzt eine kleine **OUTPUT-Zeile** mit Pan, Width und Volume (im Effekt-Panel, `FxPanel.cpp`). Der Effektbereich wählt beim Start den ersten Block (Filter) vor. Der Filter-Typ ist ein Regler (stufenlos), kein Auswahlfeld.
 
 ### 7.2 Presets und NKS
 
 **Bank-System (entschieden):** Das Bank-System aus `dubcycling/plugin/presets` (`BankStore`, `BankFormat`, `BankArchive`) wird übernommen und angepasst.
 
+- **Umgesetzt (Entschieden):** `BankStore`, `BankFormat`, `BankArchive` (bank.json Version 1), Fingerabdruck, ZIP-Import und -Export; der Name "Factory" ist in jeder Schreibweise für die Werksbank reserviert, die Werksbank ist schreibgeschützt, Bankname und Ablage werden nur über die Liste der Bänke aufgelöst. Die PresetBar hat Bank, Preset, Kategorie- und Tag-Filter, Suche, Vor/Zurück, SAVE, SAVE AS, "New bank", Import, Export und die Rückfrage bei ungespeicherten Änderungen (verglichen werden alle Parameter inklusive der Amounts 1 bis 8, die Slots 9 bis 32, Gruppen, Reihenfolge, Bypass, Seed und Seed-Modus).
 - **Bleibt:** Bankstruktur `<Root>/<Bank>/bank.json` mit mehreren Presets pro Bank, Versionierung (ältere Versionen werden gelesen und mit Standardwerten ergänzt, neuere abgelehnt), die Absicherung (portable Namen, Längen- und Tiefenlimits, Begrenzen der Zahlen, beschädigte Einträge überspringen, nie überschreiben), Zahlen mit bis zu 17 Stellen, `presetFingerprint` für "ungespeicherte Änderungen", ZIP-Import und -Export (atomar, gegen feindliche Archive abgesichert).
 - **Fällt weg:** alles zu Samples (`samples/`, Pfade, `SampleMissing`, `SampleNameInvalid`) und alles Loop-, Regions-, Pass- und Rule-spezifische. Das ZIP enthält nur noch `bank.json`.
 - **Neu:** Metadaten pro Preset (Kategorie, Tags, optional Autor und Beschreibung); Preset-Inhalt mit allen Parametern, Seed, Seed-Modus (fest oder zufällig beim Laden), Effektreihenfolge, den vier Gruppennamen und den 32 Slots der Matrix; Parameter-Reihenfolge für NKS (8er-Seiten) als vorbereitetes Metadatum.
 - Ablage: `Dokumente/Dubgedrifted/Presets` (analog `BankStore::defaultRoot()`).
 - **Kategorien** stehen in den Metadaten, nicht in Ordnern. Eine Bank enthält Presets aller Kategorien, der Browser filtert nach Kategorie und Tag.
 - **Werkspresets** sind eine **eigene, schreibgeschützte Bank**, die mit dem Plugin installiert wird. Nutzer können Presets daraus in eine eigene Bank kopieren. Alle Nutzer-Presets liegen in eigenen Bänken.
-- **Umfang zum Start:** etwa **20 bis 30** Werkspresets, mindestens 3 bis 4 pro Kategorie.
+- **Umfang zum Start:** etwa **20 bis 30** Werkspresets, mindestens 3 bis 4 pro Kategorie. **Gebaut: 24 Presets** in der Werksbank, erzeugt von `tools/make_factory_bank` aus `FactoryPresets.cpp` in `plugin/presets/factory/Factory.bank.json` (als Binärressource eingebettet). Alle laden mit Freeze aus (siehe 3.5). Die Namen für "Rhythmic Motion" wurden bei der Umsetzung gewählt (Vorschläge: Pulse Garden, Slow Ratchet, Tidal Loom, Clockwork Haze) und lassen sich umbenennen. Die Klangqualität der 24 Presets ist **Offen** (Hörtest).
 - **Preset-Browser:** Basis ist die `PresetBar` aus dubcycling, ergänzt um Kategorie-Filter, Tag-Filter, Suche und Vor/Zurück-Tasten.
 
 **Kategorien (fest):** Atmospheres, Drones, Dub Atmospheres, Shimmer Spaces, Rhythmic Motion, Experimental.
 
 **Tags (frei vergebbar, Vorschlagsliste):** Ambient, Drone, Dub, Shimmer, Dark, Bright, Slow, Rhythmic, Experimental, Generative.
 
-**Namen aus dem Konzept:** Frozen Horizon, Endless Fog, Arctic Sleep, Deep Reactor, Black Resonance, Echo Clouds, Dub Nebula, Feedback Rain, Crystal Bloom, Frozen Choir, Quantum Delay, Controlled Chaos. Für "Rhythmic Motion" gibt es noch keinen Namen.
+**Namen aus dem Konzept:** Frozen Horizon, Endless Fog, Arctic Sleep, Deep Reactor, Black Resonance, Echo Clouds, Dub Nebula, Feedback Rain, Crystal Bloom, Frozen Choir, Quantum Delay, Controlled Chaos. Für "Rhythmic Motion" wurden bei der Umsetzung Namen gewählt (siehe oben).
 
 **NKS (entschieden): nicht Teil von Version 1.** Gründe: Lizenzbedingungen des NKS-SDK sind mit AGPL-3.0 noch zu prüfen, Komplete Kontrol und Maschine laufen nur unter Windows und macOS, es braucht Preview-Audio, Parameter-Seiten und Metadaten pro Preset. Vorbereitet werden die Metadaten (Kategorie, Tags, Parameter-Reihenfolge in 8er-Seiten), damit die Umstellung später ein Exportschritt ist.
 
 ### 7.3 Qualität und Projektsetup
 
 **Entschieden:**
-- **CPU-Ziel:** Eine Instanz bleibt unter etwa **10 % eines Kerns** bei 48 kHz und 256 Samples Puffer auf einem durchschnittlichen Rechner. Größte Posten sind Shimmer (Pitch Shifter) und FDN-Hall.
-- **CpuMeter** aus `dubcycling/plugin/ui/CpuMeter.*` wird übernommen und in die UI eingebaut.
+- **CPU-Ziel:** Eine Instanz bleibt unter etwa **10 % eines Kerns** bei 48 kHz und 256 Samples Puffer auf einem durchschnittlichen Rechner. Größte Posten sind Shimmer (Pitch Shifter) und FDN-Hall. **Messung (Entschieden):** Der Test `cpu budget` rendert 10 s Audio (4 Oszillatoren im BOTH-Modus, 4 gehaltene Noten, alle Effekte, 32 Slots) und verlangt unter 1 s Wanduhrzeit. Er läuft nur mit `DD_CPU_BUDGET=1` und nur im Release (lokal setzt `build.ps1 test` die Variable, in der CI nicht), plus ein eigener, nicht blockierender CI-Schritt mit bis zu drei Versuchen. Gemessen auf dem Entwicklungsrechner (Windows, Release): 0,67 s, also 6,7 % eines Kerns nur für die Engine. **Offen:** die Messung im Host mit CpuMeter am aufwändigsten Werkspreset.
+- **CpuMeter** aus `dubcycling/plugin/ui/CpuMeter.*` wird übernommen und in die UI eingebaut (gebaut, in der Kopfzeile).
 - **Releases wie in dubcycling:** GitHub-Release mit gepackten Artefakten für Windows, macOS und Linux (`.github/workflows/release.yml` bei `v*`-Tags: Build, Tests, Steinberg-Validator und pluginval Level 5, dann Packaging).
 - **JUCE 8.0.15** (Pin von dubcycling) und Catch2 per `FetchContent`.
 
 **Annahmen:**
 - **Sample-Rates:** 44,1 bis 192 kHz. Alle Zeitkonstanten in Sekunden statt in Samples. Getestet bei 44,1, 48 und 96 kHz.
-- **Latenz:** möglichst 0, dem Host wird keine gemeldet (der Shimmer arbeitet im Feedback eines Hallzweigs).
+- **Latenz:** möglichst 0, dem Host wird keine gemeldet (der Shimmer arbeitet im Feedback eines Hallzweigs). (So umgesetzt.)
 - **Projektstruktur:** wie dubcycling (`engine/`, `plugin/`, `tests/`, `tools/`, `docs/`, `build.ps1` mit `configure`, `build`, `test`, `validate`, `all`, `CMakePresets.json` für Windows, macOS, Linux).
 - **CI:** `.github/workflows/build.yml` (Build und Tests bei jedem Push und Pull Request) und `release.yml`, beide auf allen drei Plattformen.
 - **Tests:** Unit-Tests für die Engine-Bausteine (Filter, Delay, LFO, Matrix) und **Determinismus-Tests** (gleicher Seed liefert bit-genau dasselbe Audio, auch bei verschiedenen Puffergrößen).
 
-**Offen:** Name und Branding (Prüfung von Marke und Domain liegt bei dir).
+**Offen:**
+- Name und Branding (Prüfung von Marke und Domain liegt beim Projektinhaber).
+- **Hörtests:** Pegel, Klang und Entwicklung der 24 Werkspresets; Aliasing des Saturators bei starkem Drive (siehe 3.3); Glättung der Delay-Zeit-Modulation; die Startwerte der drei Drift-Regler.
+- **Host-Test:** Ableton Live (Laden, Preset-Wechsel, Automation, Speichern und Laden, Bounce-Vergleich, CPU im Host) und die SAVE-AS- und New-bank-Dialoge, die nur als Snapshots und per Test geprüft sind. Ablauf in `docs/host-test-checklist.md`.
+- **macOS und Linux:** Nur in der CI gebaut, getestet und validiert; ein Host-Test auf diesen Plattformen steht aus. Die ARM-Seite (Speicherordnung zwischen Audio- und UI-Thread; der Prozessor setzt einen Acquire-Zaun zwischen dem Lesen der Parameter und der Preset-Anforderung; auf x86 nicht prüfbar; auf der Schreibseite fehlt ein ausdrücklicher Release-Zaun) ist ungetestet.
+- **NKS:** nicht Teil von Version 1, geplant für danach (Lizenzprüfung, Preview-Audio, Seiten aus dem Metadatum).
+
+---
+
+## 8. Abweichungen von der ursprünglichen Planung
+
+Was beim Bauen anders wurde als im Ursprungstext (Details jeweils am Eintrag):
+
+1. **Pulsbreite** (3.1) ist zurückgestellt: der Square hat fest 50 %.
+2. **Freeze** (3.5) flacht den Dämpfungs-Tiefpass ab; die eingefrorene Fahne verliert ihre Dämpfungsfarbe.
+3. **Werkspresets laden ohne Freeze** (3.5); Freeze ist eine Spielgeste, kein Ladezustand.
+4. **Saturator** (3.3): "ADAA genügt" ist eine unbestätigte Annahme; 2fach-Oversampling bleibt als Option.
+5. **Shimmer** (3.5): Amount und Mix sind definiert, und im Feedback begrenzt ein RMS-Regler zusätzlich.
+6. **Tempo-synchrone LFOs** (4.2) ignorieren das Matrix-Ziel "Rate".
+7. **Ziel-Skalierung** (4.4): `targetRange` legt die Vollausschläge fest (in der Ursprungsfassung nicht definiert).
+8. **Modulations-Streifen** (4.4, 7.1): pro Ziel statt pro Regler-Gruppe, über eine Erweiterung des Engine-Meters.
+9. **Performance-Ansicht** (7.1): Raster einheitlich 5/4 px, Streifen nur mit gerouteten Quellen (11 Kacheln), Polish-Schuld bei 1200 × 760.
+10. **Edit-Ansicht** (7.1): OUTPUT-Zeile; Fenstergrenzen 900 × 560 bis 1800 × 1400; Zahlenfelder mit Einheiten.
+11. **Preset-Wechsel** (7.1): Ausblenden und Einblenden je 50 ms, die Engine startet neu und gehaltene MIDI-Noten enden.
+12. **Gespielte Note** (7.1): MIDI-Note 0 wird in der Oszillator-Anzeige nicht gezeigt.
+13. **Rhythmic-Motion-Namen** (7.2): bei der Umsetzung gewählt.
+14. **CPU-Test** (7.3): mit `DD_CPU_BUDGET=1` geschaltet, in der CI nur informativ.
