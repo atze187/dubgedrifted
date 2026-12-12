@@ -55,6 +55,11 @@ constexpr int kNumAutomatableSlots = 8; // Tab A (spec 7.1)
 //   dd.output.pan, dd.output.width, dd.output.volume (dB)
 //   dd.mod.slotN.amount -1..1                                     (N = 1..8, nur Tab A)
 //
+// VERTRAG des gespeicherten Zustands: Choice-Parameter speichern den Index ihrer Liste (Host-Zustand,
+// Presets, Host-Automation normalisiert ueber die Listenlaenge). Alle Choice-Listen (wave, mode,
+// lfo shape, random mode und die 36 Sync-Stufen in lfo/random/delay division) sind APPEND-ONLY: nie
+// einfuegen, umordnen oder umbenennen. Festgeschrieben in tests/plugin/test_ModContract.cpp.
+//
 // Keine Parameter (liegen im PluginState): Inhalt der Matrix-Slots (Quelle, Ziel, Polarität,
 // Amount-Mod aller Slots und die Amounts der Slots 9..32), Gruppenschalter und -namen,
 // Effektreihenfolge, Bypass, Seed und Seed-Modus, CC-Zuweisungen.

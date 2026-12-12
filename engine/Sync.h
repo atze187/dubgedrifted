@@ -7,6 +7,11 @@ namespace dd {
 // je Grundlaenge drei Varianten: normal, punktiert (x 1,5), Triole (x 2/3).
 // index = grundlaenge * 3 + variante; 36 Stufen. Beispiel: 1/4 = 9, 1/4. = 10, 1/4T = 11.
 // Ungueltige Indizes werden auf 0..syncDivisionCount()-1 begrenzt.
+//
+// VERTRAG des gespeicherten Zustands: dd.lfoN.division, dd.randomN.division und dd.delay.division
+// speichern diesen Index (Host-Automation normalisiert ueber die 36 Eintraege). Die Liste ist
+// APPEND-ONLY: nie einfuegen, umordnen oder die Laenge aendern. Festgeschrieben in
+// tests/test_Sync.cpp und tests/plugin/test_ModContract.cpp.
 struct SyncDivision
 {
     int index;

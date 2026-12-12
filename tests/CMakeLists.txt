@@ -14,6 +14,7 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/PluginTestUtil.h
     plugin/test_ParameterLayout.cpp
     plugin/test_PluginState.cpp
+    plugin/test_ModContract.cpp
     plugin/test_HostTransport.cpp
     plugin/test_Processor.cpp
     plugin/BankTestUtil.h

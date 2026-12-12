@@ -72,3 +72,17 @@ TEST_CASE("sync handles out of range index and invalid bpm")
     REQUIRE(dd::syncSeconds(dd::SyncDivision{9}, std::nan("")) == 0.0);
     REQUIRE(std::string(dd::syncDivisionName(999)) == dd::syncDivisionName(dd::syncDivisionCount() - 1));
 }
+
+// Gespeicherter Index (dd.lfoN/randomN/delay.division): Liste ist APPEND-ONLY (siehe Sync.h).
+TEST_CASE("sync division table is pinned")
+{
+    REQUIRE(dd::syncDivisionCount() == 36);
+    CHECK(std::string(dd::syncDivisionName(0)) == "1/32");
+    CHECK(std::string(dd::syncDivisionName(9)) == "1/4");
+    CHECK(std::string(dd::syncDivisionName(10)) == "1/4.");
+    CHECK(std::string(dd::syncDivisionName(11)) == "1/4T");
+    CHECK(std::string(dd::syncDivisionName(35)) == "64 Bars T");
+    CHECK_THAT(dd::syncQuarterNotes(dd::SyncDivision{9}), WithinRel(1.0, 1e-12));
+    CHECK_THAT(dd::syncQuarterNotes(dd::SyncDivision{15}), WithinRel(4.0, 1e-12));
+    CHECK_THAT(dd::syncQuarterNotes(dd::SyncDivision{0}), WithinRel(0.125, 1e-12));
+}
