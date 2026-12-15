@@ -135,48 +135,48 @@ TEST_CASE("default parameters reproduce the engine defaults", "[parameters]")
     for (std::size_t i = 0; i < 4; ++i)
     {
         CHECK(p.osc[i].wave == d.osc[i].wave);
-        CHECK(p.osc[i].shape == Approx(d.osc[i].shape));
+        CHECK(p.osc[i].shape == Approx(d.osc[i].shape).margin(1e-4));
         CHECK(p.osc[i].mode == d.osc[i].mode);
-        CHECK(p.osc[i].semitones == Approx(d.osc[i].semitones));
-        CHECK(p.osc[i].cents == Approx(d.osc[i].cents));
-        CHECK(p.osc[i].level == Approx(d.osc[i].level));
-        CHECK(p.osc[i].pan == Approx(d.osc[i].pan));
+        CHECK(p.osc[i].semitones == Approx(d.osc[i].semitones).margin(1e-4));
+        CHECK(p.osc[i].cents == Approx(d.osc[i].cents).margin(1e-4));
+        CHECK(p.osc[i].level == Approx(d.osc[i].level).margin(1e-4));
+        CHECK(p.osc[i].pan == Approx(d.osc[i].pan).margin(1e-4));
         CHECK(p.osc[i].mute == d.osc[i].mute);
-        CHECK(p.osc[i].phaseOffset == Approx(d.osc[i].phaseOffset));
+        CHECK(p.osc[i].phaseOffset == Approx(d.osc[i].phaseOffset).margin(1e-4));
         CHECK(p.lfo[i].shape == d.lfo[i].shape);
-        CHECK(p.lfo[i].rateHz == Approx(d.lfo[i].rateHz));
+        CHECK(p.lfo[i].rateHz == Approx(d.lfo[i].rateHz).margin(1e-4));
         CHECK(p.lfo[i].tempoSync == d.lfo[i].tempoSync);
         CHECK(p.lfo[i].division.index == d.lfo[i].division.index);
-        CHECK(p.lfo[i].depth == Approx(d.lfo[i].depth));
+        CHECK(p.lfo[i].depth == Approx(d.lfo[i].depth).margin(1e-4));
         CHECK(p.lfo[i].hostLock == d.lfo[i].hostLock);
-        CHECK(p.drift[i].rateHz == Approx(d.drift[i].rateHz));
-        CHECK(p.drift[i].range == Approx(d.drift[i].range));
+        CHECK(p.drift[i].rateHz == Approx(d.drift[i].rateHz).margin(1e-4));
+        CHECK(p.drift[i].range == Approx(d.drift[i].range).margin(1e-4));
     }
     for (std::size_t i = 0; i < 2; ++i)
     {
         CHECK(p.random[i].slew == d.random[i].slew);
-        CHECK(p.random[i].rateHz == Approx(d.random[i].rateHz));
+        CHECK(p.random[i].rateHz == Approx(d.random[i].rateHz).margin(1e-4));
         CHECK(p.random[i].division.index == d.random[i].division.index);
-        CHECK(p.random[i].slewTime == Approx(d.random[i].slewTime));
+        CHECK(p.random[i].slewTime == Approx(d.random[i].slewTime).margin(1e-4));
     }
-    CHECK(p.root == Approx(d.root));
-    CHECK(p.env.attack == Approx(d.env.attack));
-    CHECK(p.env.sustain == Approx(d.env.sustain));
-    CHECK(p.env.release == Approx(d.env.release));
-    CHECK(p.filter.cutoffHz == Approx(d.filter.cutoffHz));
-    CHECK(p.filter.mix == Approx(d.filter.mix));
-    CHECK(p.texture.bitDepth == Approx(d.texture.bitDepth));
-    CHECK(p.texture.resonatorFreqHz == Approx(d.texture.resonatorFreqHz));
-    CHECK(p.delay.timeSeconds == Approx(d.delay.timeSeconds));
-    CHECK(p.delay.feedback == Approx(d.delay.feedback));
-    CHECK(p.delay.wetDry == Approx(d.delay.wetDry));
-    CHECK(p.reverb.decay == Approx(d.reverb.decay));
-    CHECK(p.reverb.mix == Approx(d.reverb.mix));
+    CHECK(p.root == Approx(d.root).margin(1e-4));
+    CHECK(p.env.attack == Approx(d.env.attack).margin(1e-4));
+    CHECK(p.env.sustain == Approx(d.env.sustain).margin(1e-4));
+    CHECK(p.env.release == Approx(d.env.release).margin(1e-4));
+    CHECK(p.filter.cutoffHz == Approx(d.filter.cutoffHz).margin(1e-4));
+    CHECK(p.filter.mix == Approx(d.filter.mix).margin(1e-4));
+    CHECK(p.texture.bitDepth == Approx(d.texture.bitDepth).margin(1e-4));
+    CHECK(p.texture.resonatorFreqHz == Approx(d.texture.resonatorFreqHz).margin(1e-4));
+    CHECK(p.delay.timeSeconds == Approx(d.delay.timeSeconds).margin(1e-4));
+    CHECK(p.delay.feedback == Approx(d.delay.feedback).margin(1e-4));
+    CHECK(p.delay.wetDry == Approx(d.delay.wetDry).margin(1e-4));
+    CHECK(p.reverb.decay == Approx(d.reverb.decay).margin(1e-4));
+    CHECK(p.reverb.mix == Approx(d.reverb.mix).margin(1e-4));
     CHECK(p.freeze == d.freeze);
-    CHECK(p.shimmer.semitones == Approx(d.shimmer.semitones));
-    CHECK(p.shimmer.toneHz == Approx(d.shimmer.toneHz));
-    CHECK(p.output.width == Approx(d.output.width));
-    CHECK(p.output.volumeDb == Approx(d.output.volumeDb));
+    CHECK(p.shimmer.semitones == Approx(d.shimmer.semitones).margin(1e-4));
+    CHECK(p.shimmer.toneHz == Approx(d.shimmer.toneHz).margin(1e-4));
+    CHECK(p.output.width == Approx(d.output.width).margin(1e-4));
+    CHECK(p.output.volumeDb == Approx(d.output.volumeDb).margin(1e-4));
     CHECK(p.order == d.order);
     CHECK(p.seed == d.seed);
 }

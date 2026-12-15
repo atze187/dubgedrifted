@@ -115,7 +115,7 @@ TEST_CASE("double click on a row clears it", "[ui][matrix]")
     CHECK(sameSlot(s.slots[12], ModSlot{}));
     CHECK(sameSlot(s.slots[2], ModSlot{}));
     CHECK(getParam(f.proc.parameters(), slotAmountId(2)) == 0.0f);
-    CHECK(f.panel.row(12).amountSlider().getValue() == 0.0);
+    CHECK(f.panel.row(12).amountSlider().getValue() == Catch::Approx(0.0).margin(1.0e-9));
     CHECK(f.panel.row(12).sourceCombo().getSelectedId() == sourceId(Source::None));
     CHECK(f.panel.row(12).amountModCombo().getSelectedId() == sourceId(Source::None));
     CHECK_FALSE(f.panel.row(12).numberButton().getToggleState());

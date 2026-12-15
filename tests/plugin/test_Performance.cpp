@@ -345,12 +345,17 @@ TEST_CASE("hidden window or edit view does no analysis work", "[performance][tim
     proc.scopeBuffer().push(x.data(), x.data(), 4096);
 
     // Edit view active: nothing runs, even when the window is up
+    // A real peer window is only opened on Windows/macOS: under xvfb (no window
+    // manager) opening one raises an X error (BadAtom), so Linux uses the override.
+    bool realWindow = false;
+#if JUCE_WINDOWS || JUCE_MAC
     ed.addToDesktop(0);
     ed.setVisible(true);
-    const bool realWindow = ed.isShowing();
+    realWindow = ed.isShowing();
+#endif
     if (!realWindow)
     {
-        WARN("no window system: the test pretends the window shows");
+        INFO("no real window on this platform: the test pretends the window shows");
         pv.setShowingOverrideForTest(true);
     }
     ed.setView(ui::Editor::View::Edit);
@@ -390,7 +395,8 @@ TEST_CASE("hidden window or edit view does no analysis work", "[performance][tim
     proc.scopeBuffer().push(x.data(), x.data(), 4096);
     pv.tick();
     CHECK(proc.scopeBuffer().available() > 0);
-    ed.removeFromDesktop();
+    if (realWindow)
+        ed.removeFromDesktop();
 }
 
 TEST_CASE("performance controls share parameters with the edit view", "[performance][controls]")
