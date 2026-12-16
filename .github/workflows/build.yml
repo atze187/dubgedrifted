@@ -1,8 +1,15 @@
 name: Build
 
+# Pushes to main and pull requests only. Tags are built and validated by release.yml.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer run for the same branch or pull request replaces the older one.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
