@@ -82,7 +82,8 @@ TEST_CASE("dropping a row yields a valid permutation", "[ui][editview]")
         FxOrder got{};
         list.onOrderChanged = [&](const FxOrder& o) { ++calls; got = o; };
 
-        std::vector<FxBlock> ref(defaultFxOrder().begin(), defaultFxOrder().end());
+        constexpr FxOrder defaults = defaultFxOrder(); // one object: begin() and end() must match
+        std::vector<FxBlock> ref(defaults.begin(), defaults.end());
         const FxBlock moved = ref[static_cast<std::size_t>(from)];
         ref.erase(ref.begin() + from);
         ref.insert(ref.begin() + expectedTo, moved);
