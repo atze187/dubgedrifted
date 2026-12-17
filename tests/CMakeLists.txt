@@ -32,6 +32,7 @@ target_sources(dd_plugin_tests PRIVATE
     plugin/test_EditView.cpp
     plugin/test_TargetParams.cpp
     plugin/test_MatrixPanel.cpp
+    plugin/test_CcLearn.cpp
     plugin/test_ScopeBuffer.cpp
     plugin/test_Performance.cpp
     plugin/test_PresetSwitch.cpp

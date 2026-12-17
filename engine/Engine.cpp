@@ -507,6 +507,7 @@ void Engine::controlChange(int cc, float v) { midi_.onCc(cc, v); }
 void Engine::pitchBend(float v) { midi_.onPitchBend(v); }
 void Engine::aftertouch(float v) { midi_.onAftertouch(v); }
 void Engine::startCcLearn(int slot) { midi_.startLearn(slot); }
+void Engine::cancelCcLearn() { midi_.cancelLearn(); }
 bool Engine::isCcLearning(int slot) const { return midi_.isLearning(slot); }
 int Engine::ccAssignment(int slot) const { return midi_.ccAssignment(slot); }
 

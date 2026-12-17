@@ -9,7 +9,7 @@ namespace {
 constexpr int kTabH = 18;
 constexpr int kRowH = 30;
 
-const char* const kTabNames[ModPanel::kNumTabs] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "DRIFT", "RANDOM", "ENV"};
+const char* const kTabNames[ModPanel::kNumTabs] = {"LFO 1", "LFO 2", "LFO 3", "LFO 4", "DRIFT", "RANDOM", "ENV", "CC"};
 
 } // namespace
 
@@ -23,7 +23,7 @@ T* ModPanel::add(Page& p, Args&&... args)
     return raw;
 }
 
-ModPanel::ModPanel(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts)
+ModPanel::ModPanel(DubgedriftedProcessor& processor) : apvts_(processor.parameters()), cc_(processor)
 {
     for (std::size_t t = 0; t < kNumTabs; ++t)
     {
@@ -38,6 +38,7 @@ ModPanel::ModPanel(juce::AudioProcessorValueTreeState& apvts) : apvts_(apvts)
     buildDrift();
     buildRandom();
     buildEnv();
+    addChildComponent(cc_);
     for (auto& s : scopes_)
         addChildComponent(s);
     for (auto& l : rowLabels_)
@@ -121,6 +122,7 @@ void ModPanel::setTab(Tab t)
     }
     for (auto& s : scopes_)
         s.setVisible(false);
+    cc_.setVisible(t == Tab::Cc);
     for (auto& l : rowLabels_)
         l.setVisible(false);
     const auto ti = static_cast<int>(t);
@@ -132,7 +134,7 @@ void ModPanel::setTab(Tab t)
     else if (t == Tab::Random)
         for (std::size_t i = 8; i < 10; ++i)
             scopes_[i].setVisible(true);
-    else
+    else if (t == Tab::Env)
         scopes_[10].setVisible(true);
     const int rows = t == Tab::Drift ? 4 : t == Tab::Random ? 2 : 0;
     for (int r = 0; r < rows; ++r)
@@ -237,6 +239,8 @@ void ModPanel::layoutPage(Tab t, juce::Rectangle<int> area)
             ctl(b + 5)->setBounds(bottom.withTrimmedTop(trim));
         }
     }
+    else if (t == Tab::Cc)
+        cc_.setBounds(area);
     else
     {
         scopes_[10].setBounds(area.removeFromLeft(std::max(120, area.getWidth() * 3 / 10)));

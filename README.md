@@ -50,6 +50,10 @@ Then rescan plugins in your host. The macOS bundle is ad-hoc signed, not notariz
   saved project keeps its seed. The engine runs freely from the load or the host's prepare, and does not restart at
   the transport start. A bounce therefore equals a realtime pass only if both start right after loading (or after
   the host re-prepared the plugin before the export, which depends on the host).
+- To use a hardware controller as a modulation source, open the **CC** tab of the modulation panel, click **Learn** on
+  one of the eight slots and move the control; then pick `CC 1` to `CC 8` (the slot, not the MIDI number) as the source
+  of a matrix slot. **Cancel** stops a running learn, **Clear** frees the slot. CC 0, 1 (mod wheel), 120 and 123 cannot
+  be learned. The assignments are saved with the project and with presets.
 - The pitch wheel bends MIDI and BOTH oscillators by +-2 semitones (BOTH only while a note is held). AUTO oscillators
   ignore it. Pitch bend is also a matrix source.
 - Hover a slider for its name and value (tooltip). Double-click resets a slider to its default and the mouse wheel

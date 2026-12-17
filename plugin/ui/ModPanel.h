@@ -5,15 +5,16 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "engine/Engine.h"
+#include "plugin/ui/CcPanel.h"
 #include "plugin/ui/ModScope.h"
 #include "plugin/ui/ParamControls.h"
 #include "plugin/ui/SourceScope.h"
 
 namespace dd::ui {
 
-// Modulation source panel with the tabs LFO 1..4, DRIFT (four drift sources), RANDOM (two) and ENV.
-// Each page shows the parameters of its sources and a scope per source. All controls are bound to
-// parameters; the scopes are fed through feed() from the UI timer (engine meter snapshot).
+// Modulation source panel with the tabs LFO 1..4, DRIFT (four drift sources), RANDOM (two), ENV and CC.
+// Each page up to ENV shows the parameters of its sources and a scope per source, with all controls bound
+// to parameters; the CC page (CcPanel) edits the MIDI-learn assignments of the plugin state. the scopes are fed through feed() from the UI timer (engine meter snapshot).
 //
 // The LFO rate target of the matrix has no effect on tempo-synced LFOs; the page makes no claim
 // either way. Periods are derived from the parameters; synced divisions use kAssumedBpm because the
@@ -21,13 +22,15 @@ namespace dd::ui {
 class ModPanel final : public juce::Component
 {
 public:
-    enum class Tab { Lfo1, Lfo2, Lfo3, Lfo4, Drift, Random, Env };
-    static constexpr int kNumTabs = 7;
+    enum class Tab { Lfo1, Lfo2, Lfo3, Lfo4, Drift, Random, Env, Cc };
+    static constexpr int kNumTabs = 8;
     // Height at which every page (also four drift rows and two random rows) lays out without overlap.
     static constexpr int kMinHeight = 136;
     static constexpr double kAssumedBpm = ui::kAssumedBpm;
 
-    explicit ModPanel(juce::AudioProcessorValueTreeState& apvts);
+    explicit ModPanel(DubgedriftedProcessor& processor);
+
+    CcPanel& ccPanel() { return cc_; }
 
     void setTab(Tab t);
     Tab tab() const { return tab_; }
@@ -61,6 +64,7 @@ private:
     T* add(Page& p, Args&&... args);
 
     juce::AudioProcessorValueTreeState& apvts_;
+    CcPanel cc_;
     Tab tab_ = Tab::Lfo1;
     std::array<std::unique_ptr<juce::TextButton>, kNumTabs> tabButtons_;
     std::array<ModScope, 11> scopes_;

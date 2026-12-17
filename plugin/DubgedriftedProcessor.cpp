@@ -234,6 +234,7 @@ void DubgedriftedProcessor::finishPresetSwitch(const Preset& preset, PluginState
 {
     if (trace::enabled())
         trace::log("finishPresetSwitch serial=" + juce::String(serial) + " (applying values)");
+    cancelLearn(); // vor dem Publish: wer den neuen Zustand sieht, sieht auch den Abbruch
     applyPresetValues(apvts_, preset);
     {
         const juce::ScopedLock sl(stateLock_);
@@ -300,8 +301,28 @@ void DubgedriftedProcessor::setActivePreset(const juce::String& bank, const juce
 
 void DubgedriftedProcessor::requestLearn(int slot)
 {
-    if (slot >= 0 && slot < kNumCcAssignments)
-        learnRequest_.store(slot, std::memory_order_release);
+    if (slot < 0 || slot >= kNumCcAssignments)
+        return;
+    learning_.store(slot, std::memory_order_release);
+    learnRequest_.store(slot, std::memory_order_release);
+}
+
+void DubgedriftedProcessor::cancelLearn()
+{
+    learnRequest_.store(kLearnCancel, std::memory_order_release);
+    learning_.store(-1, std::memory_order_release);
+}
+
+void DubgedriftedProcessor::clearCcAssignment(int slot)
+{
+    if (slot < 0 || slot >= kNumCcAssignments)
+        return;
+    if (learningSlot() == slot)
+        cancelLearn();
+    const juce::ScopedLock sl(stateLock_);
+    syncLearnedLocked();
+    state_.ccAssignments[static_cast<std::size_t>(slot)] = 0;
+    publishLocked(false);
 }
 
 Engine::Meter DubgedriftedProcessor::meterSnapshot() const
@@ -369,6 +390,12 @@ void DubgedriftedProcessor::prepareToPlay(double sampleRate, int samplesPerBlock
     // ohne Überblendung (Engine::prepare setzt die CC-Zuweisungen zurück und wendet sie neu an).
     engine_.setParams(params_);
     engine_.prepare(sampleRate_, std::max(1, samplesPerBlock));
+    if (learnSlot_ >= 0) // prepare beendet das Learn der Engine; eine noch offene Anfrage bleibt
+    {
+        int armed = learnSlot_;
+        if (learnRequest_.load(std::memory_order_acquire) == kLearnNone)
+            learning_.compare_exchange_strong(armed, -1, std::memory_order_acq_rel);
+    }
     learnSlot_ = -1;
     bypassed_ = false;
     cpuSmoothed_ = 0.0f;
@@ -437,8 +464,13 @@ void DubgedriftedProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     // startet die Engine ohnehin mit dem dann neuesten Zustand neu. Ohne Blende (None) bleibt es beim
     // harten Neustart (bit-gleich zum Offline-Render, siehe Determinismus-Tests).
 
-    const int learn = learnRequest_.exchange(-1, std::memory_order_acq_rel);
-    if (learn >= 0 && learn < kNumCcAssignments)
+    const int learn = learnRequest_.exchange(kLearnNone, std::memory_order_acq_rel);
+    if (learn == kLearnCancel)
+    {
+        engine_.cancelCcLearn();
+        learnSlot_ = -1;
+    }
+    else if (learn >= 0 && learn < kNumCcAssignments)
     {
         engine_.startCcLearn(learn);
         learnSlot_ = learn;
@@ -661,6 +693,7 @@ void DubgedriftedProcessor::finishLearnIfDone()
 {
     if (learnSlot_ < 0 || engine_.isCcLearning(learnSlot_))
         return;
+    int finished = learnSlot_;
     learnSlot_ = -1;
     std::uint64_t packed = (1ull << 63) | (static_cast<std::uint64_t>(audioGeneration_ & 0x7fu) << 56);
     for (int s = 0; s < kNumCcAssignments; ++s)
@@ -669,7 +702,14 @@ void DubgedriftedProcessor::finishLearnIfDone()
         ccAudio_[static_cast<std::size_t>(s)] = cc;
         packed |= static_cast<std::uint64_t>(cc & 0x7f) << (7 * s);
     }
+    // Sofort in die Engine-Parameter: sonst sähe setParams ein Löschen, das vor dem nächsten Block
+    // veröffentlicht wird, nicht als Änderung (0 -> 0) und die Engine behielte den gelernten CC.
+    params_.ccAssign = ccAudio_;
+    engine_.setParams(params_);
     learnResult_.store(packed, std::memory_order_release);
+    // Nach dem Ergebnis: wer "kein Learn" liest, bekommt von getPluginState schon den neuen CC.
+    if (learnRequest_.load(std::memory_order_acquire) == kLearnNone)
+        learning_.compare_exchange_strong(finished, -1, std::memory_order_acq_rel);
 }
 
 void DubgedriftedProcessor::publishMeter()
@@ -773,6 +813,7 @@ void DubgedriftedProcessor::setStateInformation(const void* data, int sizeInByte
     // Laden eines Presets (loadPreset) gezogen, nicht wenn der Host die Sitzung wiederherstellt (Projekt
     // oeffnen, Spur duplizieren, Undo). So klingt ein gespeichertes Projekt mit demselben Seed (R20).
 
+    cancelLearn(); // vor dem Publish: wer den neuen Zustand sieht, sieht auch den Abbruch
     {
         const juce::ScopedLock sl(stateLock_);
         learnResult_.store(0, std::memory_order_release); // gelernte CCs gehören zum alten Zustand
