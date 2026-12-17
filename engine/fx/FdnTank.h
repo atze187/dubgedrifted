@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "engine/fx/PrimeTable.h"
 
 namespace dd {
 
@@ -50,6 +51,7 @@ private:
     float diffuse(Diffuser& d, float x, float g);
 
     double sampleRate_ = 48000.0;
+    PrimeTable primes_;
     std::array<std::vector<float>, kLines> lines_;
     std::size_t mask_ = 0;
     std::size_t write_ = 0;

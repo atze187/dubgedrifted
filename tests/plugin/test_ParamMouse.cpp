@@ -7,6 +7,7 @@
 #if JUCE_WINDOWS
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -55,6 +56,8 @@ class Mouse
 public:
     explicit Mouse(juce::Component& window) : window_(window) {}
 
+    // Simulates a key held on the real keyboard: JUCE's global modifier state shows it before every event.
+    void holdOnKeyboard(juce::ModifierKeys keys) { keyboard_ = keys; }
     void move(juce::Point<float> p) { send(p, {}); }
     void down(juce::Point<float> p) { send(p, juce::ModifierKeys::leftButtonModifier); } // also: drag to p
     void up(juce::Point<float> p) { send(p, {}); }
@@ -72,12 +75,18 @@ private:
     {
         auto* peer = window_.getPeer();
         REQUIRE(peer != nullptr);
+        if (keyboard_)
+            juce::ModifierKeys::currentModifiers = *keyboard_;
+        // JUCE takes only the buttons from mods; the keys come from this global, which mirrors the real keyboard.
+        // Ctrl or Alt held by whoever uses the machine would switch sliders to velocity drag or reset them.
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys();
         t_ = std::max(t_ + 30, juce::Time::currentTimeMillis()); // real time: no accidental double clicks
         peer->handleMouseEvent(juce::MouseInputSource::InputSourceType::mouse, p, mods,
                                juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, t_);
     }
 
     juce::Component& window_;
+    std::optional<juce::ModifierKeys> keyboard_;
     juce::int64 t_ = juce::Time::currentTimeMillis();
 };
 
@@ -321,6 +330,20 @@ TEST_CASE("performance toggle and bypass buttons take every click", "[ui][mouse]
         INFO("bypass click " << i);
         CHECK(w.proc.getPluginState().bypass[static_cast<std::size_t>(FxBlock::Delay)] != before);
     }
+}
+
+TEST_CASE("synthetic drags ignore modifier keys held on the real keyboard", "[ui][mouse]")
+{
+    // JUCE takes the keyboard modifiers of a mouse event from a global that mirrors the real keyboard. With Ctrl or
+    // Alt a slider drags in velocity mode, so without isolation these tests fail whenever somebody types meanwhile.
+    const auto held = GENERATE(juce::ModifierKeys::ctrlModifier, juce::ModifierKeys::altModifier);
+    Window w(Audio::BeforeEditor);
+    w.editor->setView(ui::Editor::View::Performance);
+    w.idle(100);
+    INFO((held == juce::ModifierKeys::ctrlModifier ? "Ctrl held" : "Alt held"));
+    w.mouse.holdOnKeyboard(juce::ModifierKeys(held));
+    w.dragThrice(w.perfSlider("dd.output.volume"));
+    juce::ModifierKeys::currentModifiers = juce::ModifierKeys();
 }
 
 TEST_CASE("edit view sliders take every drag with one gesture each", "[ui][mouse]")

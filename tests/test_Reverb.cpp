@@ -510,3 +510,38 @@ TEST_CASE("parallel block with both mixes 0 is bit-identical to input")
     REQUIRE(bitEqual(l, l0));
     REQUIRE(bitEqual(r, r0));
 }
+
+#include "engine/fx/PrimeTable.h"
+TEST_CASE("prime table returns the smallest prime at or above the value")
+{
+    auto reference = [](int v) {
+        for (;; ++v)
+        {
+            bool prime = v >= 2;
+            for (int d = 2; prime && d * d <= v; ++d)
+                prime = v % d != 0;
+            if (prime)
+                return v;
+        }
+    };
+    dd::PrimeTable t;
+    t.build(32768);
+    int wrong = 0;
+    for (int v = 0; v <= 32768; ++v)
+        wrong += t.next(v) != reference(v);
+    CHECK(wrong == 0);
+    // Jenseits der Tabelle (und ohne Tabelle) bleibt das Ergebnis richtig.
+    CHECK(t.next(40000) == reference(40000));
+    CHECK(dd::PrimeTable {}.next(1000) == 1009);
+}
+
+TEST_CASE("prime table is kept when rebuilt for the same limit")
+{
+    // prepare läuft bei einem Preset-Wechsel auf dem Audiothread: kein Neuaufbau, keine Allokation.
+    dd::PrimeTable t;
+    t.build(4096);
+    const int* first = t.data();
+    REQUIRE(first != nullptr);
+    t.build(4096);
+    CHECK(t.data() == first);
+}

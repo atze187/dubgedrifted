@@ -54,9 +54,9 @@ Then rescan plugins in your host. The macOS bundle is ad-hoc signed, not notariz
   ignore it. Pitch bend is also a matrix source.
 - Hover a slider for its name and value (tooltip). Double-click resets a slider to its default and the mouse wheel
   works; there is no Shift fine-drag yet.
-- The plugin reports no tail (`getTailLengthSeconds` is 0), although the reverb decay can reach 60 s and Freeze holds
-  indefinitely. If your host cuts the tail when playback stops, keep the transport running; this is still to be
-  checked in a real host.
+- The plugin reports an infinite tail, because Freeze holds the reverb indefinitely and the delay can self-oscillate.
+  A host therefore should not cut the tail or suspend the plugin on silence; hosts that render "until the tail ends"
+  need a fixed render length.
 - A tempo-synced LFO ignores the matrix target "Rate" of that LFO: with Sync on, the rate comes from the note value
   and the host tempo.
 - The oscillator readout of the played note does not show MIDI note 0.

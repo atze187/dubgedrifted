@@ -28,23 +28,6 @@ constexpr std::array<float, FdnTank::kLines> kTapR { 1, 1, -1, -1, 1, 1, -1, -1 
 
 float flush(float x) { return std::fabs(x) < kDenormal ? 0.0f : x; }
 
-bool isPrime(int v)
-{
-    if (v < 2)
-        return false;
-    for (int d = 2; d * d <= v; ++d)
-        if (v % d == 0)
-            return false;
-    return true;
-}
-
-int nextPrime(int v)
-{
-    while (!isPrime(v))
-        ++v;
-    return v;
-}
-
 // Schneller Hadamard 8x8 (drei Butterfly-Stufen), danach Normierung -> orthogonal.
 void hadamard8(std::array<float, FdnTank::kLines>& x)
 {
@@ -69,6 +52,7 @@ void FdnTank::prepare(double sampleRate, std::uint32_t seed, std::uint32_t strea
     modDepth_ = kModSec * sr;
     // Größte Linie bei maximaler Skala, plus Primzahl-Aufrundung, Modulation und Interpolation.
     const auto maxLen = static_cast<std::size_t>(std::ceil(kBaseMs.back() * kMaxScale * 0.001f * sr + modDepth_)) + 256;
+    primes_.build(static_cast<int>(maxLen)); // für setSize, das bei Modulation alle 16 Samples läuft
     std::size_t size = 1;
     while (size < maxLen)
         size <<= 1;
@@ -127,7 +111,7 @@ void FdnTank::setSize(float size01)
         for (std::size_t i = 0; i < kLines; ++i)
         {
             const int want = std::max(static_cast<int>(std::lround(kBaseMs[i] * scale * 0.001f * sr)), prev + 1);
-            const int p = nextPrime(std::max(want, 3));
+            const int p = primes_.next(std::max(want, 3));
             target_[i] = static_cast<float>(p);
             prev = p;
             sum += target_[i];

@@ -711,3 +711,14 @@ TEST_CASE("processor supports only a stereo output without input", "[processor]"
     CHECK(p.acceptsMidi());
     CHECK(p.getProgramName(0).isNotEmpty());
 }
+
+TEST_CASE("processor reports an infinite tail", "[processor]")
+{
+    // Freeze hält den Hall unendlich, das Delay-Feedback reicht bis 110 %: jede endliche Angabe
+    // erlaubt dem Host, eine klingende Fahne abzuschneiden. JUCE meldet inf als kInfiniteTail.
+    Fixture fx;
+    DubgedriftedProcessor p;
+    const double tail = p.getTailLengthSeconds();
+    CHECK(std::isinf(tail));
+    CHECK(tail > 0.0);
+}

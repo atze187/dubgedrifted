@@ -141,7 +141,7 @@ OSC 1..4 → MIXER → [ FILTER | TEXTURE | DUB DELAY | REVERB+SHIMMER ] → OUT
 | Drift | Annahme | **4 Instanzen**, langsamer Random Walk. Parameter: Rate, Range, Glättung. Wert bleibt in −1 bis +1 und klebt nicht an den Rändern. Eigener Zufallsstrom pro Instanz aus dem Preset-Seed. Als Matrix-Ziele gibt es nur **Rate und Range**; die Glättung (Smoothing) ist kein Ziel. |
 | Random | Annahme | **2 Instanzen**, wahlweise Sample & Hold (gestuft) oder geglättet (Slew). Takt über Hz oder Tempo Sync, optional per MIDI-Note getriggert. |
 | Envelope | Entschieden | **1 globale AHDSR**, legato (startet bei der ersten Note, triggert bei weiteren nicht neu), **kein Loop**. **Steuert fest den Pegel der Oszillatoren im Modus MIDI** und ist zusätzlich Matrix-Quelle. Läuft nur durch MIDI-Noten. Neu zu schreiben, die Envelope in `dubgefahren` kennt nur A und R. |
-| MIDI | Teilweise offen | Note, Velocity, Release Velocity, Aftertouch, Mod Wheel, Pitch Bend, frei zuweisbare CCs. **CC-Slots (entschieden):** 8 frei zuweisbare CC-Slots als Matrix-Quellen (CC 1 bis 127 wählbar, Mod Wheel hat eine eigene Quelle) mit **MIDI-Learn** (Klick auf "Learn", der nächste eingehende CC wird übernommen). CC-Werte werden mit etwa 10 ms geglättet. |
+| MIDI | Teilweise offen | Note, Velocity, Release Velocity, Aftertouch, Mod Wheel, Pitch Bend, frei zuweisbare CCs. **CC-Slots (entschieden):** 8 frei zuweisbare CC-Slots als Matrix-Quellen (CC 1 bis 127 wählbar, Mod Wheel hat eine eigene Quelle) mit **MIDI-Learn** (Klick auf "Learn", der nächste eingehende CC wird übernommen). CC-Werte werden mit etwa 10 ms geglättet (Einschwingzeit: nach 10 ms über 95 % des Zielwerts, umgesetzt als Einpol mit τ = 2,5 ms). |
 
 ### 4.2 LFO
 
@@ -346,7 +346,7 @@ Jeder LFO hat: Shape, Rate, Sync, Depth, Phase und die drei Drift-Regler (4.3).
 - **Hörtests:** Pegel, Klang und Entwicklung der 24 Werkspresets; Aliasing des Saturators bei starkem Drive (siehe 3.3); Glättung der Delay-Zeit-Modulation; die Startwerte der drei Drift-Regler.
 - **Host-Test:** Ableton Live (Laden, Preset-Wechsel, Automation, Speichern und Laden, Bounce-Vergleich, CPU im Host) und die SAVE-AS- und New-bank-Dialoge, die nur als Snapshots und per Test geprüft sind. Ablauf in `docs/host-test-checklist.md`.
 - **macOS und Linux:** Nur in der CI gebaut, getestet und validiert; ein Host-Test auf diesen Plattformen steht aus. Die ARM-Seite (Speicherordnung zwischen Audio- und UI-Thread; der Prozessor setzt einen Acquire-Zaun zwischen dem Lesen der Parameter und der Preset-Anforderung; auf x86 nicht prüfbar; auf der Schreibseite ersetzt JUCEs seq_cst-Parameter-Store den Release-Zaun, siehe Kommentar an `beginPresetSwitch`; auf ARM ungetestet) ist ungetestet.
-- **Tail-Länge (Offen):** `getTailLengthSeconds()` liefert **0**, obwohl der Hall bis 60 s ausklingt und Freeze unendlich hält. Ein Host, der den VST3-Tail für Render-Fahnen oder zum Abschalten ruhender Instrumente nutzt, könnte die Fahne abschneiden. Im Live-Host-Test prüfen (Checkliste, Abschnitt 5); falls nötig unendlichen Tail (`kInfiniteTail`) melden.
+- **Tail-Länge (Entschieden):** `getTailLengthSeconds()` meldet **unendlich** (VST3: `kInfiniteTail`), weil Freeze den Hall unendlich hält und das Delay selbst oszillieren kann. Eine endliche Angabe ließe den Host klingende Fahnen abschneiden. Das Verhalten in Live steht noch aus (Checkliste, Abschnitt 5).
 - **Reglerfeeling (Offen):** Shift-Feinziehen fehlt (siehe 7.1); das Gefühl des Pitchrads (±2 Halbtöne, Glättung 2,5 ms) und die Tooltips im Host prüfen.
 - **Seed und Bounce (Offen, im Host zu klären):** ob Live vor dem Export neu vorbereitet (`prepare`); siehe 5 und Checkliste, Abschnitt 2.
 - **NKS:** nicht Teil von Version 1, geplant für danach (Lizenzprüfung, Preview-Audio, Seiten aus dem Metadatum).
@@ -377,4 +377,4 @@ Was beim Bauen anders wurde als im Ursprungstext (Details jeweils am Eintrag):
 18. **Seed** (5): reproduzierbar ab Laden oder Preset-Wechsel, kein Neustart beim Transportstart; ein Bounce gleicht dem Echtzeit-Durchlauf nur bei gleichem Start nach `prepare`. Der Zufalls-Seed wird nur beim Laden eines Presets gezogen.
 19. **Pitch Bend** (2): fest ±2 Halbtöne auf MIDI/BOTH, AUTO nicht, zusätzlich Matrix-Quelle.
 20. **Regler** (7.1): Shift-Feinziehen nicht umgesetzt (Offen, Backlog); Tooltips gebaut.
-21. **Tail-Länge** (7): `getTailLengthSeconds` ist 0 (Offen, im Host prüfen).
+21. **Tail-Länge** (7): `getTailLengthSeconds` ist unendlich (bis v0.1.0: 0).
