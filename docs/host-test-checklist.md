@@ -85,10 +85,9 @@ a realtime pass that did not start from a fresh load or prepare is **expected be
 - [ ] **[human]** Bitcrush rate modulation sounds smooth; the aliasing of the bitcrusher is intended.
 - [ ] **[human]** Tempo-synced LFO: with Sync on, a matrix slot targeting that LFO's Rate has no effect (documented).
       Change the Live tempo while playing: the LFO follows.
-- [ ] **[human]** Tail behaviour (`getTailLengthSeconds` is 0, spec 7): play a note on a preset with a long reverb
-      (Frozen Horizon, Shimmer Spaces), stop the transport and see whether the tail rings out or is cut off. Also:
-      does Live suspend the track when no notes come in? If the tail is cut, note it; the fix (reporting an infinite
-      tail) is prepared.
+- [ ] **[human]** Tail behaviour (the plugin reports an infinite tail, spec 7): play a note on a preset with a long
+      reverb (Frozen Horizon, Shimmer Spaces), stop the transport and check that the tail rings out and is not cut off,
+      also when no notes come in for a while. Check that an export with a fixed length still ends normally.
 - [ ] **[human]** Pitch wheel feel: with a MIDI or BOTH oscillator sounding, move the pitch wheel fully up and down:
       +-2 semitones, smooth, no zipper noise, no click when the wheel snaps back to centre. An AUTO oscillator does not
       move. The one factory preset that routes the wheel through the matrix sends it to the filter cutoff, so it does not bend twice.
