@@ -6,7 +6,7 @@
 namespace dd::ui {
 
 EditView::EditView(DubgedriftedProcessor& processor)
-    : processor_(processor), osc_(processor.parameters()), modPanel_(processor.parameters()),
+    : processor_(processor), osc_(processor.parameters()), modPanel_(processor),
       fxPanel_(processor.parameters()), matrix_(processor)
 {
     addAndMakeVisible(osc_);
@@ -48,6 +48,7 @@ void EditView::tick()
     syncFromState(state);
     feedModulationStripes(*this, state, meter);
     matrix_.refresh();
+    modPanel_.ccPanel().refresh(state);
 }
 
 void EditView::resized()

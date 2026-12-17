@@ -150,6 +150,13 @@ public:
     // MIDI-Learn für CC-Slot 0..7: wird am Anfang des nächsten processBlock an die Engine gegeben, der
     // nächste eingehende CC (außer CC 0 und 1) wird zugewiesen. Beliebiger Thread.
     void requestLearn(int slot);
+    // Bricht ein laufendes oder noch nicht übergebenes Learn ohne Zuweisung ab. Beliebiger Thread.
+    void cancelLearn();
+    // Der Slot, der gerade auf einen CC wartet (ab requestLearn, bis der CC kam oder abgebrochen wurde),
+    // -1 = keiner. Beliebiger Thread.
+    int learningSlot() const { return learning_.load(std::memory_order_acquire); }
+    // Macht den CC-Slot 0..7 frei (und bricht sein Learn ab); ungültige Indizes werden ignoriert. Message-Thread.
+    void clearCcAssignment(int slot);
 
     // Modulationswerte vom Ende des letzten Blocks. Beliebiger Thread.
     Engine::Meter meterSnapshot() const;
@@ -228,7 +235,9 @@ private:
     ActivePreset active_;
     juce::File presetRoot_;
     juce::String activeRef_; // Hash des Fingerabdrucks beim Laden/Speichern (leer = kein aktives Preset)
-    std::atomic<int> learnRequest_{-1};
+    static constexpr int kLearnNone = -1, kLearnCancel = -2; // Werte von learnRequest_ neben 0..7
+    std::atomic<int> learnRequest_{kLearnNone};
+    std::atomic<int> learning_{-1}; // für die UI, siehe learningSlot()
     // Ergebnis eines MIDI-Learn (Audio -> Message): Bit 63 gültig, Bits 56..62 Generation & 0x7F,
     // Bits 7*s..7*s+6 der CC von Slot s.
     std::atomic<std::uint64_t> learnResult_{0};

@@ -61,6 +61,8 @@ target_sources(dd_plugin_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/SlotRow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/MatrixPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/CcPanel.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/CcPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/CellGrid.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/SpectrumView.h
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/SpectrumView.cpp

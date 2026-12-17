@@ -20,6 +20,7 @@ public:
     void setCcAssignment(int slot, int cc);
     int ccAssignment(int slot) const; // 0 = frei, ungueltiger Slot -> 0
     void startLearn(int slot);
+    void cancelLearn() { learnSlot_ = -1; }
     bool isLearning(int slot) const;
     void onCc(int cc, float value01);
     void onNoteOn(int note, float velocity01);

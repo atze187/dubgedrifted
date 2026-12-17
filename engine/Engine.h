@@ -80,6 +80,7 @@ public:
     void aftertouch(float v);            // 0..1
 
     void startCcLearn(int slot);
+    void cancelCcLearn();
     bool isCcLearning(int slot) const;
     int ccAssignment(int slot) const; // aktuelle Zuweisung (auch nach Learn), 0 = frei
 
